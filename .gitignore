@@ -13,11 +13,8 @@ dist-ssr
 *.local
 .env
 .env.local
-.env.*.local
+*.log
 .DS_Store
-.vscode/*
-!.vscode/extensions.json
-.idea
 
 # Editor directories and files
 .vscode/*
