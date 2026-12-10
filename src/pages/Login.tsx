@@ -1,86 +1,116 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
-import { LogIn, AlertCircle, Loader2 } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { PackageSearch, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
+import { useToast } from '@/context/ToastContext';
 
-export default function LoginPage() {
+export default function Login() {
+  const { signIn, user, loading } = useAuth();
+  const { success, error } = useToast();
   const navigate = useNavigate();
+  const location = useLocation() as { state?: { from?: string } };
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [showPw, setShowPw] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  if (!loading && user) {
+    return <Navigate to={location.state?.from ?? '/dashboard'} replace />;
+  }
+
+  const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    setLoading(true);
-    setError(null);
-
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-
-    if (error) {
-      setError(error.message);
-      setLoading(false);
-    } else {
-      navigate('/dashboard');
+    if (!email.trim() || !password) {
+      error('Please enter your email and password.');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await signIn(email.trim(), password);
+      success('Welcome back!');
+      navigate(location.state?.from ?? '/dashboard', { replace: true });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Login failed.';
+      error(msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#0D1117] flex items-center justify-center p-4 font-sans">
+    <div className="min-h-screen bg-bg flex items-center justify-center px-4">
       <div className="w-full max-w-md">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-[#F8FAFC]">SariStock</h1>
-          <p className="text-[#94A3B8] mt-2">Inventory & Stock Monitoring</p>
+        <div className="flex flex-col items-center mb-8">
+          <div className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center mb-4">
+            <PackageSearch className="w-7 h-7 text-primary" />
+          </div>
+          <h1 className="text-2xl font-semibold text-text-main">SariStock</h1>
+          <p className="text-text-sub text-sm mt-1">Inventory & Stock Monitoring</p>
         </div>
 
         <form
-          onSubmit={handleSubmit}
-          className="bg-[#161B22] border border-[#30363D] rounded-lg p-6 space-y-4"
+          onSubmit={onSubmit}
+          className="bg-card border border-border rounded-2xl p-6 space-y-4"
         >
-          {error && (
-            <div className="flex items-center gap-2 text-red-400 bg-red-500/10 border border-red-500/20 rounded-md p-3 text-sm">
-              <AlertCircle size={16} />
-              {error}
-            </div>
-          )}
+          <h2 className="text-lg font-semibold text-text-main">Sign in</h2>
 
           <div>
-            <label className="block text-sm text-[#94A3B8] mb-1">Email</label>
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full bg-[#0D1117] border border-[#30363D] rounded-md px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-[#22C55E]"
-              placeholder="admin@saristock.ph"
-            />
+            <label className="block text-sm text-text-sub mb-1.5">Email</label>
+            <div className="relative">
+              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub" />
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full bg-bg border border-border rounded-lg pl-9 pr-3 py-2.5 text-sm text-text-main placeholder:text-text-sub/60 focus:outline-none focus:border-primary transition"
+                required
+              />
+            </div>
           </div>
 
           <div>
-            <label className="block text-sm text-[#94A3B8] mb-1">Password</label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full bg-[#0D1117] border border-[#30363D] rounded-md px-3 py-2 text-[#F8FAFC] focus:outline-none focus:border-[#22C55E]"
-              placeholder="••••••••"
-            />
+            <label className="block text-sm text-text-sub mb-1.5">Password</label>
+            <div className="relative">
+              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-sub" />
+              <input
+                type={showPw ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="••••••••"
+                className="w-full bg-bg border border-border rounded-lg pl-9 pr-10 py-2.5 text-sm text-text-main placeholder:text-text-sub/60 focus:outline-none focus:border-primary transition"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPw((v) => !v)}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-sub hover:text-text-main"
+                tabIndex={-1}
+              >
+                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
-            disabled={loading}
-            className="w-full bg-[#22C55E] hover:bg-[#16A34A] text-[#0D1117] font-semibold rounded-md px-4 py-2 flex items-center justify-center gap-2 disabled:opacity-50 transition-colors"
+            disabled={submitting}
+            className="w-full bg-primary hover:bg-primary-hover text-bg font-semibold rounded-lg py-2.5 text-sm transition disabled:opacity-60 disabled:cursor-not-allowed flex items-center justify-center gap-2"
           >
-            {loading ? <Loader2 size={16} className="animate-spin" /> : <LogIn size={16} />}
-            {loading ? 'Signing in...' : 'Sign In'}
+            {submitting && <Loader2 className="w-4 h-4 animate-spin" />}
+            {submitting ? 'Signing in…' : 'Sign in'}
           </button>
-        </form>
 
-        <p className="text-center text-[#94A3B8] text-xs mt-4">
-          User registration is managed by the administrator.
-        </p>
+          <p className="text-center text-sm text-text-sub pt-2">
+            No account?{' '}
+            <Link to="/register" className="text-primary hover:underline">
+              Create one
+            </Link>
+          </p>
+        </form>
       </div>
     </div>
   );
