@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { ReactNode, TdHTMLAttributes, ThHTMLAttributes } from 'react';
 import { cn } from '@/lib/utils';
 
 export function Table({ children }: { children: ReactNode }) {
@@ -17,15 +17,11 @@ export function THead({ children }: { children: ReactNode }) {
   );
 }
 
-export function TH({
-  children,
-  align = 'left',
-  className,
-}: {
-  children?: ReactNode;
+interface THProps extends ThHTMLAttributes<HTMLTableCellElement> {
   align?: 'left' | 'right' | 'center';
-  className?: string;
-}) {
+}
+
+export function TH({ children, align = 'left', className, ...props }: THProps) {
   return (
     <th
       className={cn(
@@ -35,6 +31,7 @@ export function TH({
         align === 'left' && 'text-left',
         className
       )}
+      {...props}
     >
       {children}
     </th>
@@ -48,26 +45,20 @@ export function TBody({ children }: { children: ReactNode }) {
 export function TR({
   children,
   className,
-}: {
-  children: ReactNode;
-  className?: string;
-}) {
+  ...props
+}: React.HTMLAttributes<HTMLTableRowElement>) {
   return (
-    <tr className={cn('border-b border-border/70 last:border-b-0', className)}>
+    <tr className={cn('border-b border-border/70 last:border-b-0', className)} {...props}>
       {children}
     </tr>
   );
 }
 
-export function TD({
-  children,
-  align = 'left',
-  className,
-}: {
-  children?: ReactNode;
+interface TDProps extends TdHTMLAttributes<HTMLTableCellElement> {
   align?: 'left' | 'right' | 'center';
-  className?: string;
-}) {
+}
+
+export function TD({ children, align = 'left', className, ...props }: TDProps) {
   return (
     <td
       className={cn(
@@ -76,6 +67,7 @@ export function TD({
         align === 'center' && 'text-center',
         className
       )}
+      {...props}
     >
       {children}
     </td>
