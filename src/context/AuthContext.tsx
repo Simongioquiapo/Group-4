@@ -27,18 +27,21 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-async function fetchProfile(userId: string): Promise<Profile | null> {
-  const { data, error } = await supabase
-    .from('profiles')
-    .select('*')
-    .eq('id', userId)
-    .maybeSingle();
-  if (error) {
-    // eslint-disable-next-line no-console
-    console.error('[Auth] profile fetch error:', error.message);
-    return null;
+// Retry loop to ensure we get the profile, even if the JWT isn't fully ready yet
+async function fetchProfile(userId: string, retries = 5): Promise<Profile | null> {
+  for (let i = 0; i < retries; i++) {
+    const { data, error } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', userId)
+      .maybeSingle();
+      
+    if (data) return data as Profile;
+    
+    // Wait 400ms before retrying
+    await new Promise((r) => setTimeout(r, 400));
   }
-  return data as Profile | null;
+  return null;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -50,7 +53,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let active = true;
 
-    // Initial session
+    // 1. Check active session on mount
     supabase.auth.getSession().then(async ({ data }) => {
       if (!active) return;
       setSession(data.session);
@@ -62,11 +65,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (active) setLoading(false);
     });
 
+    // 2. Listen for login/logout events
     const { data: sub } = supabase.auth.onAuthStateChange(
-      async (_event, newSession) => {
+      async (event, newSession) => {
         setSession(newSession);
         setUser(newSession?.user ?? null);
+        
         if (newSession?.user) {
+          // On SIGNED_IN, we might need to wait for the DB to catch up
           const p = await fetchProfile(newSession.user.id);
           setProfile(p);
         } else {
@@ -94,9 +100,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       options: { data: { full_name: fullName } },
     });
     if (error) throw new Error(error.message);
-    // If session is null, email confirmation is required
-    const needsConfirmation = !data.session;
-    return { needsConfirmation };
+    return { needsConfirmation: !data.session };
   };
 
   const signOut: AuthContextValue['signOut'] = async () => {
