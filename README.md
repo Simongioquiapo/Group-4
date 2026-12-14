@@ -1,7 +1,3 @@
-# SariStock — README.md
-
-Create a file named `README.md` at the **root of your project** (same level as `package.json`) and paste this in.
-
 # SariStock
 
 A web-based inventory and stock monitoring system for sari-sari stores.
