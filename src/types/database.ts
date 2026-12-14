@@ -1,14 +1,10 @@
-// Hand-written type matching our schema.
-// If you prefer auto-generated types later, run:
-//   npx supabase gen types typescript --project-id YOUR_REF > src/types/database.ts
-
-export type UserRole = 'admin' | 'employee';
-export type MovementType = 'in' | 'out' | 'adjustment';
+export type Role = 'admin' | 'employee';
 
 export interface Profile {
   id: string;
+  email: string;
   full_name: string;
-  role: UserRole;
+  role: Role;
   created_at: string;
   updated_at: string;
 }
@@ -43,14 +39,9 @@ export interface Product {
   quantity: number;
   min_stock: number;
   expiration_date: string | null;
-  is_active: boolean;
+  is_active: boolean; // <-- Crucial for the Archive feature
   created_at: string;
   updated_at: string;
-}
-
-export interface ProductWithRelations extends Product {
-  categories: { name: string } | null;
-  suppliers: { name: string } | null;
 }
 
 export interface Sale {
@@ -58,7 +49,7 @@ export interface Sale {
   user_id: string;
   total_amount: number;
   amount_paid: number;
-  change_due: number;
+  change_due: number; // <-- Matches your DB schema
   created_at: string;
 }
 
@@ -75,8 +66,8 @@ export interface SaleItem {
 
 export interface Purchase {
   id: string;
-  user_id: string;
   supplier_id: string | null;
+  user_id: string;
   total_cost: number;
   purchase_date: string;
   created_at: string;
@@ -97,13 +88,9 @@ export interface StockMovement {
   id: string;
   product_id: string;
   user_id: string | null;
-  type: MovementType;
+  type: 'in' | 'out' | 'adjustment'; // <-- Matches your DB schema
   quantity: number;
   reason: string | null;
   reference_id: string | null;
   created_at: string;
-}
-
-export interface StockMovementWithProduct extends StockMovement {
-  products: { name: string; sku: string } | null;
 }

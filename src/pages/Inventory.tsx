@@ -37,13 +37,23 @@ export default function Inventory() {
       return toastError('Please select a product and enter a quantity.');
     }
 
+    // Safety check for Stock-In
+    if (activeTab === 'in' && !isAdmin) {
+      return toastError('Only administrators can record stock-in.');
+    }
+
     const qty = Number(formData.quantity);
     if (qty <= 0) return toastError('Quantity must be greater than 0.');
 
+    // Find the product BEFORE trying to insert the movement
+    const product = products.find(p => p.id === formData.product_id);
+    if (!product) {
+      return toastError('Product not found. Please refresh the page.');
+    }
+
     // Check stock for 'out' movements
     if (activeTab === 'out') {
-      const product = products.find(p => p.id === formData.product_id);
-      if (product && product.quantity < qty) {
+      if (product.quantity < qty) {
         return toastError(`Cannot remove ${qty} items. Only ${product.quantity} in stock.`);
       }
     }
@@ -54,7 +64,7 @@ export default function Inventory() {
     const adjustment = isIn ? qty : -qty; // DB uses negative for 'out'
 
     try {
-      // 1. Insert movement record
+      // 1. Insert movement record FIRST
       const { error: movErr } = await supabase.from('stock_movements').insert({
         product_id: formData.product_id,
         user_id: user?.id,
@@ -64,17 +74,14 @@ export default function Inventory() {
       });
       if (movErr) throw movErr;
 
-      // 2. Update the product quantity
-      // In a production app, use an RPC (stored procedure) for atomicity, 
-      // but this works perfectly for standard inventory volumes.
-      const product = products.find(p => p.id === formData.product_id);
-      if (product) {
-        const { error: prodErr } = await supabase
-          .from('products')
-          .update({ quantity: product.quantity + adjustment })
-          .eq('id', product.id);
-        if (prodErr) throw prodErr;
-      }
+      // 2. Update the product quantity SECOND
+      const newQuantity = product.quantity + adjustment;
+      const { error: prodErr } = await supabase
+        .from('products')
+        .update({ quantity: newQuantity })
+        .eq('id', product.id);
+        
+      if (prodErr) throw prodErr;
 
       success(`Stock-${isIn ? 'in' : 'out'} recorded successfully.`);
       setFormData({ product_id: '', quantity: '', reason: '' });

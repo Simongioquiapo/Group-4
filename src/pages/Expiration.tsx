@@ -1,9 +1,8 @@
 import { useMemo, useState } from 'react';
-import { AlertTriangle, CheckCircle2, Clock, Trash2 } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Clock, Archive } from 'lucide-react'; // <-- Changed Trash2 to Archive
 import { useExpirationData, type ExpiryProduct } from '@/lib/hooks/useExpirationData';
 import { formatDate, formatPeso } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
-import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -16,14 +15,13 @@ type Filter = 'all' | 'expired' | 'near-expiry';
 
 export default function Expiration() {
   const { products, loading, error, refresh } = useExpirationData();
-  const { isAdmin } = useAuth();
   const { success, error: toastError } = useToast();
   
   const [filter, setFilter] = useState<Filter>('all');
   
-  // Delete state
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Action state
+  const [archiveId, setArchiveId] = useState<string | null>(null);
+  const [archiving, setArchiving] = useState(false);
 
   // Counts
   const expiredCount = products.filter(p => p.status === 'expired').length;
@@ -36,25 +34,25 @@ export default function Expiration() {
     return products;
   }, [products, filter]);
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    setDeleting(true);
+  const handleArchive = async () => {
+    if (!archiveId) return;
+    setArchiving(true);
     try {
       // Soft delete via is_active flag
       const { error: updateErr } = await supabase
         .from('products')
         .update({ is_active: false }) 
-        .eq('id', deleteId);
+        .eq('id', archiveId);
         
       if (updateErr) throw updateErr;
       
       success('Expired product archived. You can restore it from the Products page.');
-      setDeleteId(null);
+      setArchiveId(null);
       refresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to archive product.');
     } finally {
-      setDeleting(false);
+      setArchiving(false);
     }
   };
 
@@ -141,10 +139,15 @@ export default function Expiration() {
                   <TD align="right">{p.quantity}</TD>
                   <TD align="right" className="font-mono">{formatPeso(p.selling_price * p.quantity)}</TD>
                   <TD align="center">
-                    {/* Only show delete button for expired items */}
                     {p.status === 'expired' ? (
-                      <Button variant="ghost" size="sm" onClick={() => setDeleteId(p.id)} title="Delete Expired Product">
-                        <Trash2 className="w-4 h-4 text-red-400" />
+                      <Button 
+                        variant="ghost" 
+                        size="sm" 
+                        onClick={() => setArchiveId(p.id)} 
+                        title="Archive Expired Product"
+                        className="text-amber-400 hover:text-amber-300"
+                      >
+                        <Archive className="w-4 h-4" /> {/* <-- Icon changed to Archive */}
                       </Button>
                     ) : (
                       <span className="text-text-sub text-xs">—</span>
@@ -158,14 +161,14 @@ export default function Expiration() {
       </div>
 
       <ConfirmDialog
-        open={!!deleteId}
-        title="Delete Expired Product"
-        message="Are you sure you want to permanently delete this product? This will also record a stock-out movement for the remaining quantity."
-        confirmLabel="Delete"
-        danger
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteId(null)}
+        open={!!archiveId}
+        title="Archive Expired Product"
+        message="Are you sure you want to archive this product? It will be removed from the POS and inventory lists, but you can restore it later from the Products page."
+        confirmLabel="Archive"
+        danger={false} // <-- Changed to false so the button is green/primary
+        loading={archiving}
+        onConfirm={handleArchive}
+        onCancel={() => setArchiveId(null)}
       />
     </div>
   );

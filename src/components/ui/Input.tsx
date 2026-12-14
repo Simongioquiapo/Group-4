@@ -32,6 +32,7 @@ export const Input = forwardRef<HTMLInputElement, Props>(function Input(
           className={cn(
             'w-full bg-bg border rounded-lg py-2.5 text-sm text-text-main placeholder:text-text-sub/60',
             'focus:outline-none focus:border-primary transition',
+            '[color-scheme:dark] dark:[color-scheme:dark]',
             leftIcon ? 'pl-9 pr-3' : 'px-3',
             error ? 'border-red-500/60' : 'border-border',
             className

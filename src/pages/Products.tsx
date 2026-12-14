@@ -82,23 +82,59 @@ export default function Products() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!formData.name.trim() || !formData.sku.trim()) return toastError('Name and SKU are required.');
+    
+    // 1. Basic string validation
+    if (!formData.name.trim() || !formData.sku.trim()) {
+      return toastError('Name and SKU are required.');
+    }
+
+    // 2. Validate empty fields
+    if (
+      formData.cost_price === '' || 
+      formData.selling_price === '' || 
+      formData.quantity === '' || 
+      formData.min_stock === ''
+    ) {
+      return toastError('All numeric fields are required.');
+    }
+
+    const costPriceNum = Number(formData.cost_price);
+    const sellingPriceNum = Number(formData.selling_price);
+    const quantityNum = Number(formData.quantity);
+    const minStockNum = Number(formData.min_stock);
+
+    // 3. Enforce strict > 0 for prices
+    if (costPriceNum <= 0) {
+      return toastError('Cost Price must be greater than ₱0.');
+    }
+    if (sellingPriceNum <= 0) {
+      return toastError('Selling Price must be greater than ₱0.');
+    }
+
+    // 4. Quantity and Min Stock can be 0, but not negative
+    if (quantityNum < 1) {
+      return toastError('Quantity cannot be less than 1.');
+    }
+    if (minStockNum < 1) {
+      return toastError('Min Stock Alert must be at least 1.');
+    }
+    
+    setSubmitting(true);
     
     // Safety net: strip [ARCHIVED] if it somehow exists
     const cleanName = formData.name.replace(' [ARCHIVED]', '').trim();
 
-    setSubmitting(true);
     const payload = {
-      name: cleanName, // <-- Using the cleaned name here
+      name: cleanName,
       sku: formData.sku.trim().toUpperCase(),
       category_id: formData.category_id || null,
       supplier_id: formData.supplier_id || null,
-      cost_price: Number(formData.cost_price),
-      selling_price: Number(formData.selling_price),
-      quantity: Number(formData.quantity),
-      min_stock: Number(formData.min_stock),
+      cost_price: costPriceNum,
+      selling_price: sellingPriceNum,
+      quantity: quantityNum,
+      min_stock: minStockNum,
       expiration_date: formData.expiration_date || null,
-      is_active: true, // Restoring sets this to true automatically
+      is_active: true,
     };
 
     try {
