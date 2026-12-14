@@ -1,75 +1,203 @@
-# React + TypeScript + Vite
+# SariStock
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+A web-based inventory and stock monitoring system for sari-sari stores.
 
-Currently, two official plugins are available:
+**Live Demo:** https://group-4-saristock.vercel.app
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+---
 
-## React Compiler
+## 📖 About the System
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+SariStock helps sari-sari store owners track inventory, record sales, monitor expiration dates, manage suppliers, and generate reports — all from a browser. It is designed to be simple enough for a small store, yet powerful enough to enforce proper role-based access (Admin vs Employee) and keep a reliable audit trail.
 
-## Expanding the ESLint configuration
+### Core Features
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+| Feature | Description |
+|---|---|
+| **Dashboard** | Today's sales, inventory value, low-stock count, near-expiry alerts, 7-day sales chart, recent transactions |
+| **Products** | Full CRUD, SKU uniqueness, search, filter by category and supplier, archive/restore, hard-delete protection |
+| **Categories** | Simple CRUD for product grouping |
+| **Inventory** | Manual Stock-In / Stock-Out with movement ledger (in / out), searchable and filterable history |
+| **Sales (POS)** | Product grid + cart, cash received & change due, printable receipt, atomic inventory deduction, transaction history with reprint |
+| **Purchases** | Multi-item purchase orders from suppliers; auto-updates stock, cost price, and links supplier |
+| **Suppliers** | CRUD for vendor records (contact, phone, email, address) |
+| **Expiration Monitoring** | Expired / near-expiry / healthy views; archive expired items with one click |
+| **Reports** | Date-range sales summary, top 5 best sellers, CSV export |
+| **User Management** | Admin-only; promote/demote employees |
+| **Settings** | Update display name, change password, view system info (admin only) |
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### Roles
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+| Feature | Admin | Employee |
+|---|:---:|:---:|
+| Dashboard | ✅ | ✅ |
+| Products (view) | ✅ | ✅ |
+| Products (add/edit/archive) | ✅ | ❌ |
+| Categories (view) | ✅ | ✅ |
+| Categories (add/edit) | ✅ | ❌ |
+| Inventory (view history) | ✅ | ✅ |
+| Inventory (Stock-In) | ✅ | ❌ |
+| Inventory (Stock-Out) | ✅ | ✅ |
+| Sales (POS + history) | ✅ | ✅ |
+| Purchases | ✅ | ❌ |
+| Suppliers | ✅ | ❌ |
+| Expiration (view + archive) | ✅ | ✅ |
+| Reports | ✅ | ❌ |
+| User Management | ✅ | ❌ |
+| Settings (own profile + password) | ✅ | ✅ |
+| Settings (system info) | ✅ | ❌ |
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+---
 
-```
+## 🛠 Tech Stack
 
-You can also install [eslint-plugin-react-x](https://npmx.dev/package/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://npmx.dev/package/eslint-plugin-react-dom) for React-specific lint rules:
+- **Frontend:** React 18 + TypeScript
+- **Build tool:** Vite
+- **Styling:** Tailwind CSS (custom dark theme)
+- **Backend & Auth:** Supabase (PostgreSQL + Auth + RLS)
+- **Icons:** Lucide React
+- **Charts:** Recharts
+- **Deployment:** Vercel
 
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
+---
 
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 🚀 Using the Live App
 
-```
+**URL:** https://group-4-saristock.vercel.app
+
+### For Admins
+
+1. Sign in with the admin account (credentials are shared separately — contact the project owner).
+2. You'll see the full sidebar with all pages enabled.
+3. On first use, seed or create your products, categories, and suppliers.
+
+### For Employees
+
+1. Employees must **register first** at `/register`.
+2. Log in with the registered credentials.
+3. The sidebar is automatically trimmed to daily-operation pages only (Dashboard, Products, Categories, Inventory, Sales, Expiration, Settings).
+4. Accessing admin-only URLs directly (`/reports`, `/purchases`, `/suppliers`, `/users`) shows an **"Access Denied"** screen.
+
+### Forgot Password
+
+1. Click **"Forgot password?"** on the login screen.
+2. Enter the account's email → a reset link is sent.
+3. Click the email link → lands on `/reset-password` → set a new password → sign in.
+
+---
+
+## 💻 Running Locally
+
+### Prerequisites
+
+- Node.js 18+ and npm
+- A Supabase project (free tier is fine)
+
+### 1. Clone and install
+
+```bash
+git clone https://github.com/YOUR_USERNAME/saristock.git
+cd saristock
+npm install
+
+2. Configure environment variables
+
+- Copy the example file and fill in your values:
+cp .env.example .env
+
+Then edit .env:
+
+VITE_SUPABASE_URL=https://your-project-ref.supabase.co
+VITE_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxxxxxx
+
+You can find both values in Supabase Dashboard → Connect → Framework → Scroll down till you see URL and PUBLISHABLE_KEY.
+
+3. Set up the Supabase database
+In Supabase Dashboard → SQL Editor, run these scripts in order:
+
+1. supabase/01_schema.sql — creates all tables, triggers, and helper functions
+
+2. supabase/02_rls.sql — enables Row Level Security policies
+
+3. supabase/03_seed.sql — inserts realistic sample data (categories, suppliers, ~20 products)
+
+Important — Table Grants: After running the scripts, also run this once (Supabase requires explicit table-level grants):
+
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+
+4. Configure Supabase Auth for localhost
+Go to Supabase Dashboard → Authentication → URL Configuration:
+
+Site URL: http://localhost:5173
+
+Redirect URLs:
+
+http://localhost:5173
+http://localhost:5173/login
+http://localhost:5173/register
+http://localhost:5173/reset-password
+http://localhost:5173/**
+
+Also, in Authentication → Providers → Email, toggle "Confirm email" OFF for smooth local development.
+
+5. Run the dev server
+
+npm run dev
+
+Open http://localhost:5173.
+
+6. Create your first admin
+
+1. Register a new account via /register (you'll be an employee).
+
+2. In Supabase → Table Editor → profiles, find your row and set role to admin.
+
+Or, via SQL (replace the email):
+
+UPDATE public.profiles
+SET role = 'admin'
+WHERE id = (SELECT id FROM auth.users WHERE email = 'you@example.com');
+
+3. Log out and back in — the full admin sidebar appears.
+
+☁️ Deploying to Vercel
+You can deploy your own copy in ~5 minutes:
+
+1. Push this repo to GitHub.
+
+2. Go to https://vercel.com/new → Import your repo.
+
+3. Use these settings:
+
+ - Framework Preset: Vite
+
+ - Build Command: npm run build
+
+ - Output Directory: dist
+
+4. Add environment variables (same values as your local .env):
+
+ - VITE_SUPABASE_URL
+
+ - VITE_SUPABASE_PUBLISHABLE_KEY
+
+5. Click Deploy.
+
+6. Copy your new Vercel URL (e.g., https://your-app.vercel.app).
+
+7. Update Supabase Auth URL configuration:
+
+ - Site URL: https://your-app.vercel.app
+
+ - Redirect URLs:
+
+    https://your-app.vercel.app
+    https://your-app.vercel.app/login
+    https://your-app.vercel.app/register
+    https://your-app.vercel.app/reset-password
+    https://your-app.vercel.app/**
+    
+The included vercel.json already handles SPA rewrites so refreshing on /products or /reports won't 404.

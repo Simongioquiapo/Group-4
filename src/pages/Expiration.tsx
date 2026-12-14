@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock, Archive } from 'lucide-react'; // <-- Changed Trash2 to Archive
-import { useExpirationData, type ExpiryProduct } from '@/lib/hooks/useExpirationData';
+import { useExpirationData, type ExpiryProduct } from '../lib/hooks/useExpirationData';
 import { formatDate, formatPeso } from '@/lib/utils';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
