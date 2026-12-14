@@ -279,7 +279,10 @@ export default function Products() {
           <Select 
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
-            options={[{ value: '', label: 'All Categories' }, ...catOptions]}
+            options={[
+              { value: '', label: 'All Categories' },
+              ...categories.map(c => ({ value: c.id, label: c.name }))
+            ]}
           />
         </div>
         <div className="sm:w-56">

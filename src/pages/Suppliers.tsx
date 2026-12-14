@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { Plus, Edit2, Trash2, Search } from 'lucide-react';
 import { useSuppliersData } from '@/lib/hooks/useSuppliersData';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -22,13 +22,27 @@ export default function Suppliers() {
   const [editing, setEditing] = useState<Supplier | null>(null);
   const [submitting, setSubmitting] = useState(false);
   
-  // Form state
   const [formData, setFormData] = useState({
     name: '', contact_person: '', phone: '', email: '', address: ''
   });
 
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
+
+  // Search filter
+  const [search, setSearch] = useState('');
+
+  const filteredSuppliers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return suppliers;
+    return suppliers.filter(s =>
+      s.name.toLowerCase().includes(q) ||
+      (s.contact_person ?? '').toLowerCase().includes(q) ||
+      (s.phone ?? '').toLowerCase().includes(q) ||
+      (s.email ?? '').toLowerCase().includes(q) ||
+      (s.address ?? '').toLowerCase().includes(q)
+    );
+  }, [suppliers, search]);
 
   const openAdd = () => {
     setEditing(null);
@@ -112,14 +126,32 @@ export default function Suppliers() {
 
       {error && <div className="text-red-400 text-sm">{error}</div>}
 
+      {/* SEARCH BAR */}
+      <div className="bg-card border border-border rounded-xl p-4">
+        <Input
+          placeholder="Search by name, contact, phone, email, or address..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          leftIcon={<Search className="w-4 h-4" />}
+        />
+      </div>
+
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-10 flex justify-center"><Spinner /></div>
-        ) : suppliers.length === 0 ? (
-          <EmptyState 
-            title="No suppliers yet" 
-            description="Add your first supplier to start tracking purchases."
-            action={isAdmin ? <Button onClick={openAdd} variant="secondary" size="sm">Add Supplier</Button> : undefined}
+        ) : filteredSuppliers.length === 0 ? (
+          <EmptyState
+            title={suppliers.length === 0 ? "No suppliers yet" : "No matching suppliers"}
+            description={
+              suppliers.length === 0
+                ? "Add your first supplier to start tracking purchases."
+                : "Try a different search term."
+            }
+            action={
+              isAdmin && suppliers.length === 0
+                ? <Button onClick={openAdd} variant="secondary" size="sm">Add Supplier</Button>
+                : undefined
+            }
           />
         ) : (
           <Table>
@@ -131,7 +163,7 @@ export default function Suppliers() {
               {isAdmin && <TH align="right">Actions</TH>}
             </THead>
             <TBody>
-              {suppliers.map((s) => (
+              {filteredSuppliers.map((s) => (
                 <TR key={s.id}>
                   <TD>
                     <div className="font-medium">{s.name}</div>
