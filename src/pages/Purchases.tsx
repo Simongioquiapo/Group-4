@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Trash2, Eye, Search } from 'lucide-react';
+import { Plus, Trash2, Eye, Search, Calendar as CalendarIcon } from 'lucide-react';
 import { usePurchasesData, type PurchaseWithItems } from '@/lib/hooks/usePurchasesData';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -30,7 +30,7 @@ export default function Purchases() {
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
   const [lines, setLines] = useState<PurchaseLine[]>([]);
   
-  // Line form state (to add a single item to the purchase)
+  // Line form state
   const [selectedProduct, setSelectedProduct] = useState('');
   const [lineQty, setLineQty] = useState('');
   const [lineCost, setLineCost] = useState('');
@@ -40,10 +40,35 @@ export default function Purchases() {
   // View Details State
   const [viewing, setViewing] = useState<PurchaseWithItems | null>(null);
 
+  // Filters
+  const [search, setSearch] = useState('');
+  const [filterSupplier, setFilterSupplier] = useState('');
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
+
   // Derived
   const totalCost = lines.reduce((sum, l) => sum + (l.quantity * l.unitCost), 0);
   
   const availableProducts = products.filter(p => !lines.some(l => l.productId === p.id));
+
+  const filteredPurchases = useMemo(() => {
+    return purchases.filter(p => {
+      const shortId = p.id.slice(0, 8).toLowerCase();
+      const supplierName = p.suppliers?.name?.toLowerCase() ?? '';
+      const matchesSearch = 
+        search.trim() === '' ||
+        shortId.includes(search.toLowerCase()) ||
+        supplierName.includes(search.toLowerCase());
+
+      const matchesSupplier = filterSupplier ? p.supplier_id === filterSupplier : true;
+
+      const purchaseDateObj = new Date(p.purchase_date);
+      const matchesFrom = filterDateFrom ? purchaseDateObj >= new Date(`${filterDateFrom}T00:00:00`) : true;
+      const matchesTo = filterDateTo ? purchaseDateObj <= new Date(`${filterDateTo}T23:59:59`) : true;
+
+      return matchesSearch && matchesSupplier && matchesFrom && matchesTo;
+    });
+  }, [purchases, search, filterSupplier, filterDateFrom, filterDateTo]);
 
   const addLine = (e: React.FormEvent) => {
     e.preventDefault();
@@ -69,7 +94,6 @@ export default function Purchases() {
 
     setSubmitting(true);
     try {
-      // 1. Create Purchase Header
       const { data: purchData, error: purchErr } = await supabase
         .from('purchases')
         .insert({
@@ -83,7 +107,6 @@ export default function Purchases() {
 
       if (purchErr || !purchData) throw purchErr || new Error('Failed to create purchase.');
 
-      // 2. Insert Purchase Items
       const items = lines.map(l => {
         const prod = products.find(p => p.id === l.productId);
         return {
@@ -99,27 +122,23 @@ export default function Purchases() {
       const { error: itemsErr } = await supabase.from('purchase_items').insert(items);
       if (itemsErr) throw itemsErr;
 
-      // 3. Update Stock & Record Movements
       for (const l of lines) {
         const prod = products.find(p => p.id === l.productId);
         if (!prod) continue;
 
-        // Update Product Stock
         const newQty = prod.quantity + l.quantity;
-        const updateData: any = { quantity: newQty };
+        const updateData: Record<string, unknown> = { quantity: newQty };
         
         if (l.unitCost !== prod.cost_price) {
           updateData.cost_price = l.unitCost;
         }
 
-        // This is the critical part:
         if (!prod.supplier_id && supplierId) {
           updateData.supplier_id = supplierId;
         }
 
         await supabase.from('products').update(updateData).eq('id', l.productId);
 
-        // Insert Movement
         await supabase.from('stock_movements').insert({
           product_id: l.productId,
           user_id: user?.id,
@@ -144,6 +163,10 @@ export default function Purchases() {
 
   const supOptions = suppliers.map(s => ({ value: s.id, label: s.name }));
   const prodOptions = availableProducts.map(p => ({ value: p.id, label: `${p.name} (Stock: ${p.quantity})` }));
+  const filterSupOptions = [
+    { value: '', label: 'All Suppliers' },
+    ...suppliers.map(s => ({ value: s.id, label: s.name }))
+  ];
 
   return (
     <div className="space-y-4">
@@ -159,14 +182,59 @@ export default function Purchases() {
 
       {error && <div className="text-red-400 text-sm">{error}</div>}
 
+      {/* FILTER BAR */}
+      <div className="bg-card border border-border rounded-xl p-4">
+        <div className="flex flex-col lg:flex-row gap-3">
+          <div className="flex-1 min-w-[200px]">
+            <Input
+              placeholder="Search by purchase ID or supplier..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              leftIcon={<Search className="w-4 h-4" />}
+            />
+          </div>
+          <div className="w-full lg:w-52 shrink-0">
+            <Select
+              value={filterSupplier}
+              onChange={(e) => setFilterSupplier(e.target.value)}
+              options={filterSupOptions}
+            />
+          </div>
+          <div className="w-full lg:w-44 shrink-0">
+            <Input
+              type="date"
+              value={filterDateFrom}
+              onChange={(e) => setFilterDateFrom(e.target.value)}
+              leftIcon={<CalendarIcon className="w-4 h-4" />}
+            />
+          </div>
+          <div className="w-full lg:w-44 shrink-0">
+            <Input
+              type="date"
+              value={filterDateTo}
+              onChange={(e) => setFilterDateTo(e.target.value)}
+              leftIcon={<CalendarIcon className="w-4 h-4" />}
+            />
+          </div>
+        </div>
+      </div>
+
       <div className="bg-card border border-border rounded-xl overflow-hidden">
         {loading ? (
           <div className="p-10 flex justify-center"><Spinner /></div>
-        ) : purchases.length === 0 ? (
-          <EmptyState 
-            title="No purchases yet" 
-            description="Record your first supplier purchase to restock inventory."
-            action={<Button onClick={() => setModalOpen(true)} variant="secondary" size="sm">New Purchase</Button>}
+        ) : filteredPurchases.length === 0 ? (
+          <EmptyState
+            title={purchases.length === 0 ? "No purchases yet" : "No matching purchases"}
+            description={
+              purchases.length === 0
+                ? "Record your first supplier purchase to restock inventory."
+                : "Try adjusting your filters."
+            }
+            action={
+              purchases.length === 0
+                ? <Button onClick={() => setModalOpen(true)} variant="secondary" size="sm">New Purchase</Button>
+                : undefined
+            }
           />
         ) : (
           <Table>
@@ -178,7 +246,7 @@ export default function Purchases() {
               <TH align="right">Actions</TH>
             </THead>
             <TBody>
-              {purchases.map((p) => (
+              {filteredPurchases.map((p) => (
                 <TR key={p.id}>
                   <TD className="text-sm">{formatDate(p.purchase_date)}</TD>
                   <TD className="font-medium">{p.suppliers?.name || '—'}</TD>
@@ -212,33 +280,37 @@ export default function Purchases() {
         }
       >
         <div className="space-y-6">
-          {/* Header info */}
           <div className="grid grid-cols-2 gap-4">
-            <Select 
-              label="Supplier" 
-              value={supplierId} 
-              onChange={(e) => setSupplierId(e.target.value)} 
-              options={supOptions} 
-              placeholder="Select supplier" 
-              required 
+            <Select
+              label="Supplier"
+              value={supplierId}
+              onChange={(e) => setSupplierId(e.target.value)}
+              options={supOptions}
+              placeholder="Select supplier"
+              required
             />
-            <Input 
-              label="Purchase Date" 
-              type="date" 
-              value={purchaseDate} 
-              onChange={(e) => setPurchaseDate(e.target.value)} 
-              required 
+            <Input
+              label="Purchase Date"
+              type="date"
+              value={purchaseDate}
+              onChange={(e) => setPurchaseDate(e.target.value)}
+              required
             />
           </div>
 
-          {/* Add line form */}
           <div className="bg-bg border border-border p-4 rounded-lg flex items-end gap-3">
             <div className="flex-1">
-              <Select label="Product" value={selectedProduct} onChange={(e) => {
-                setSelectedProduct(e.target.value);
-                const p = products.find(prod => prod.id === e.target.value);
-                if (p) setLineCost(String(p.cost_price)); // Pre-fill cost
-              }} options={prodOptions} placeholder="Select product" />
+              <Select
+                label="Product"
+                value={selectedProduct}
+                onChange={(e) => {
+                  setSelectedProduct(e.target.value);
+                  const p = products.find(prod => prod.id === e.target.value);
+                  if (p) setLineCost(String(p.cost_price));
+                }}
+                options={prodOptions}
+                placeholder="Select product"
+              />
             </div>
             <div className="w-24">
               <Input label="Qty" type="number" min="1" value={lineQty} onChange={(e) => setLineQty(e.target.value)} />
@@ -251,7 +323,6 @@ export default function Purchases() {
             </Button>
           </div>
 
-          {/* Lines table */}
           {lines.length > 0 && (
             <div className="border border-border rounded-lg overflow-hidden">
               <Table>
