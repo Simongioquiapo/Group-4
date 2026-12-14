@@ -95,6 +95,15 @@ export default function Login() {
             </div>
           </div>
 
+          <div className="flex justify-end -mt-1">
+            <Link
+              to="/forgot-password"
+              className="text-xs text-text-sub hover:text-primary transition"
+            >
+              Forgot password?
+            </Link>
+          </div>
+
           <button
             type="submit"
             disabled={submitting}

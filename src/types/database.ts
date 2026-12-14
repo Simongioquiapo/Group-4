@@ -2,13 +2,11 @@ export type Role = 'admin' | 'employee';
 
 export interface Profile {
   id: string;
-  email: string;
   full_name: string;
   role: Role;
   created_at: string;
   updated_at: string;
 }
-
 export interface Category {
   id: string;
   name: string;
