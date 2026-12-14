@@ -4,7 +4,6 @@ import type { Product, StockMovement } from '@/types/database';
 
 export interface MovementWithProduct extends StockMovement {
   products: { name: string; sku: string } | null;
-  profiles: { full_name: string } | null;
 }
 
 export function useInventoryData() {
@@ -17,14 +16,15 @@ export function useInventoryData() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Products
+      // 1. Fetch ACTIVE Products only (exclude archived)
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
+        .eq('is_active', true) // Only active items can be stocked in/out
         .order('name');
       if (prodErr) throw prodErr;
 
-      // 2. Fetch Movements (with product info)
+      // 2. Fetch Movements (show all, even for archived products)
       const { data: movData, error: movErr } = await supabase
         .from('stock_movements')
         .select(`
@@ -32,7 +32,7 @@ export function useInventoryData() {
           products ( name, sku )
         `)
         .order('created_at', { ascending: false })
-        .limit(100); // Keep UI fast, show latest 100
+        .limit(100);
 
       if (movErr) throw movErr;
 

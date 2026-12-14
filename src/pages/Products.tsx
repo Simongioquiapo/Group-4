@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Edit2, Trash2, Search } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, RotateCcw, Archive, Undo2 } from 'lucide-react';
 import { useProductsData } from '@/lib/hooks/useProducts';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -19,11 +19,12 @@ import { Badge } from '@/components/ui/Badge';
 export default function Products() {
   const { products, categories, suppliers, loading, error, refresh } = useProductsData();
   const { isAdmin } = useAuth();
-  const { success, error: toastError } = useToast();
+  const { success, error: toastError, info } = useToast();
 
   // Filter state
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
 
   // Form state
   const [modalOpen, setModalOpen] = useState(false);
@@ -35,19 +36,23 @@ export default function Products() {
     cost_price: '', selling_price: '', quantity: '', min_stock: '5', expiration_date: ''
   });
 
-  // Delete state
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState(false);
+  // Action state
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [processing, setProcessing] = useState(false);
+  const [actionType, setActionType] = useState<'archive' | 'delete'>('archive');
 
   // Derived filtered list
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
+      if (showArchived && p.is_active) return false;
+      if (!showArchived && !p.is_active) return false;
+
       const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
                             p.sku.toLowerCase().includes(search.toLowerCase());
       const matchesCategory = filterCategory ? p.category_id === filterCategory : true;
       return matchesSearch && matchesCategory;
     });
-  }, [products, search, filterCategory]);
+  }, [products, search, filterCategory, showArchived]);
 
   const openAdd = () => {
     setEditing(null);
@@ -79,9 +84,12 @@ export default function Products() {
     e.preventDefault();
     if (!formData.name.trim() || !formData.sku.trim()) return toastError('Name and SKU are required.');
     
+    // Safety net: strip [ARCHIVED] if it somehow exists
+    const cleanName = formData.name.replace(' [ARCHIVED]', '').trim();
+
     setSubmitting(true);
     const payload = {
-      name: formData.name.trim(),
+      name: cleanName, // <-- Using the cleaned name here
       sku: formData.sku.trim().toUpperCase(),
       category_id: formData.category_id || null,
       supplier_id: formData.supplier_id || null,
@@ -90,13 +98,14 @@ export default function Products() {
       quantity: Number(formData.quantity),
       min_stock: Number(formData.min_stock),
       expiration_date: formData.expiration_date || null,
+      is_active: true, // Restoring sets this to true automatically
     };
 
     try {
       if (editing) {
         const { error } = await supabase.from('products').update(payload).eq('id', editing.id);
         if (error) throw error;
-        success('Product updated.');
+        success(showArchived ? 'Product restored and updated.' : 'Product updated.');
       } else {
         const { error } = await supabase.from('products').insert(payload);
         if (error) throw error;
@@ -111,20 +120,60 @@ export default function Products() {
     }
   };
 
-  const handleDelete = async () => {
-    if (!deleteId) return;
-    setDeleting(true);
+  const handleRestore = (product: Product) => {
+    // Just pop open the form. The `handleSave` will set is_active to true.
+    openEdit(product);
+  };
+
+  const handleArchive = async () => {
+    if (!actionId) return;
+    setProcessing(true);
     try {
-      const { error } = await supabase.from('products').delete().eq('id', deleteId);
+      const { error } = await supabase
+        .from('products')
+        .update({ is_active: false })
+        .eq('id', actionId);
+        
       if (error) throw error;
-      success('Product deleted.');
-      setDeleteId(null);
+      
+      success('Product archived.');
+      
+      // Show an Undo toast!
+      info('Archived item hidden from POS. Refresh page to see changes.');
+      
+      setActionId(null);
+      refresh();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to archive.');
+    } finally {
+      setProcessing(false);
+    }
+  };
+
+  const handleHardDelete = async () => {
+    if (!actionId) return;
+    setProcessing(true);
+    try {
+      const { error } = await supabase.from('products').delete().eq('id', actionId);
+      if (error) {
+        if (error.code === '23503') {
+          throw new Error('Cannot permanently delete. This product has sales/purchase history.');
+        }
+        throw error;
+      }
+      success('Product permanently deleted.');
+      setActionId(null);
       refresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to delete.');
     } finally {
-      setDeleting(false);
+      setProcessing(false);
     }
+  };
+
+  const openConfirm = (id: string, type: 'archive' | 'delete') => {
+    setActionId(id);
+    setActionType(type);
   };
 
   const catOptions = categories.map(c => ({ value: c.id, label: c.name }));
@@ -137,16 +186,37 @@ export default function Products() {
           <h2 className="text-lg font-semibold text-text-main">Products</h2>
           <p className="text-sm text-text-sub">Manage your store's inventory catalog.</p>
         </div>
-        {isAdmin && (
-          <Button onClick={openAdd} leftIcon={<Plus className="w-4 h-4" />}>
-            Add Product
-          </Button>
-        )}
+        
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-lg">
+            <button
+              onClick={() => setShowArchived(false)}
+              className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                !showArchived ? 'bg-border/60 text-text-main' : 'text-text-sub hover:text-text-main'
+              }`}
+            >
+              Active
+            </button>
+            <button
+              onClick={() => setShowArchived(true)}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors ${
+                showArchived ? 'bg-border/60 text-text-main' : 'text-text-sub hover:text-text-main'
+              }`}
+            >
+              <Archive className="w-3 h-3" /> Archived
+            </button>
+          </div>
+
+          {isAdmin && !showArchived && (
+            <Button onClick={openAdd} leftIcon={<Plus className="w-4 h-4" />}>
+              Add Product
+            </Button>
+          )}
+        </div>
       </div>
 
       {error && <div className="text-red-400 text-sm">{error}</div>}
 
-      {/* Filters */}
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
           <Input 
@@ -170,50 +240,70 @@ export default function Products() {
           <div className="p-10 flex justify-center"><Spinner /></div>
         ) : filteredProducts.length === 0 ? (
           <EmptyState 
-            title={search ? "No matching products" : "No products yet"}
-            description={search ? "Try a different search term." : "Add your first product to start tracking inventory."}
-            action={isAdmin && !search ? <Button onClick={openAdd} variant="secondary" size="sm">Add Product</Button> : undefined}
+            title={search ? "No matching products" : showArchived ? "No archived products" : "No products yet"}
+            description={
+              search ? "Try a different search term." : 
+              showArchived ? "Archived products will appear here." : 
+              "Add your first product to start tracking inventory."
+            }
+            action={isAdmin && !search && !showArchived ? <Button onClick={openAdd} variant="secondary" size="sm">Add Product</Button> : undefined}
           />
         ) : (
           <Table>
             <THead>
               <TH>Product</TH>
               <TH>SKU</TH>
-              <TH align="right">Cost</TH>
               <TH align="right">Price</TH>
               <TH align="right">Stock</TH>
-              <TH>Expiry</TH>
+              {!showArchived && <TH>Expiry</TH>}
               {isAdmin && <TH align="right">Actions</TH>}
             </THead>
             <TBody>
               {filteredProducts.map((p) => {
-                const isLowStock = p.quantity <= p.min_stock;
+                const isLowStock = p.quantity <= p.min_stock && p.quantity > 0;
                 const catName = categories.find(c => c.id === p.category_id)?.name || '—';
                 
                 return (
-                  <TR key={p.id}>
+                  <TR key={p.id} className={showArchived ? 'opacity-70' : ''}>
                     <TD>
                       <div className="font-medium">{p.name}</div>
                       <div className="text-xs text-text-sub">{catName}</div>
                     </TD>
                     <TD className="text-text-sub font-mono text-xs">{p.sku}</TD>
-                    <TD align="right">{formatPeso(p.cost_price)}</TD>
                     <TD align="right">{formatPeso(p.selling_price)}</TD>
                     <TD align="right">
                       <Badge tone={isLowStock ? 'warning' : 'neutral'}>
                         {p.quantity}
                       </Badge>
                     </TD>
-                    <TD className="text-xs text-text-sub">{formatDate(p.expiration_date)}</TD>
+                    {!showArchived && <TD className="text-xs text-text-sub">{formatDate(p.expiration_date)}</TD>}
                     {isAdmin && (
                       <TD align="right">
                         <div className="flex items-center justify-end gap-2">
-                          <Button variant="ghost" size="sm" onClick={() => openEdit(p)}>
-                            <Edit2 className="w-4 h-4" />
-                          </Button>
-                          <Button variant="ghost" size="sm" onClick={() => setDeleteId(p.id)}>
-                            <Trash2 className="w-4 h-4 text-red-400" />
-                          </Button>
+                          {showArchived ? (
+                            <>
+                              <Button 
+                                variant="secondary" 
+                                size="sm" 
+                                onClick={() => handleRestore(p)}
+                                leftIcon={<RotateCcw className="w-3 h-3" />}
+                              >
+                                Restore
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => openConfirm(p.id, 'delete')}>
+                                <Trash2 className="w-4 h-4 text-red-400" />
+                              </Button>
+                            </>
+                          ) : (
+                            <>
+                              <Button variant="ghost" size="sm" onClick={() => openEdit(p)}>
+                                <Edit2 className="w-4 h-4" />
+                              </Button>
+                              <Button variant="ghost" size="sm" onClick={() => openConfirm(p.id, 'archive')} title="Archive Product">
+                                <Archive className="w-4 h-4 text-amber-400" />
+                              </Button>
+                            </>
+                          )}
                         </div>
                       </TD>
                     )}
@@ -225,11 +315,10 @@ export default function Products() {
         )}
       </div>
 
-      {/* Add / Edit Modal */}
       <Modal
         open={modalOpen}
         onClose={() => !submitting && setModalOpen(false)}
-        title={editing ? 'Edit Product' : 'Add Product'}
+        title={editing ? (showArchived ? 'Restore Product' : 'Edit Product') : 'Add Product'}
         size="lg"
         footer={
           <>
@@ -256,16 +345,20 @@ export default function Products() {
         </form>
       </Modal>
 
-      {/* Delete Confirmation */}
+      {/* Confirm Dialog */}
       <ConfirmDialog
-        open={!!deleteId}
-        title="Delete Product"
-        message="Are you sure you want to delete this product? All associated stock history will be lost."
-        confirmLabel="Delete"
-        danger
-        loading={deleting}
-        onConfirm={handleDelete}
-        onCancel={() => setDeleteId(null)}
+        open={!!actionId}
+        title={actionType === 'delete' ? "Permanently Delete Product" : "Archive Product"}
+        message={
+          actionType === 'delete'
+            ? "This will permanently remove the product from the database. This action CANNOT be undone. (Note: If it has sales history, the database will block this)."
+            : "This will hide the product from the POS and inventory lists, but keep all its details intact. You can restore it later."
+        }
+        confirmLabel={actionType === 'delete' ? "Permanently Delete" : "Archive"}
+        danger={actionType === 'delete'}
+        loading={processing}
+        onConfirm={actionType === 'delete' ? handleHardDelete : handleArchive}
+        onCancel={() => setActionId(null)}
       />
     </div>
   );

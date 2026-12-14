@@ -35,10 +35,22 @@ export default function App() {
         <Route path="/categories" element={<Categories />} />
         <Route path="/inventory" element={<Inventory />} />
         <Route path="/sales" element={<Sales />} />
-        <Route path="/purchases" element={<Purchases />} />
-        <Route path="/suppliers" element={<Suppliers />} />
+        <Route path="/purchases" element={
+          <ProtectedRoute adminOnly>
+            <Purchases />
+          </ProtectedRoute>
+        } />
+        <Route path="/suppliers" element={
+          <ProtectedRoute adminOnly>
+            <Suppliers />
+          </ProtectedRoute>
+        } />
         <Route path="/expiration" element={<Expiration />} />
-        <Route path="/reports" element={<Reports />} />
+        <Route path="/reports" element={
+          <ProtectedRoute adminOnly>
+            <Reports />
+          </ProtectedRoute>
+        } />
         <Route
           path="/users"
           element={
@@ -47,7 +59,11 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/settings" element={<Settings />} />
+        <Route path="/settings" element={ 
+          <ProtectedRoute adminOnly>
+            <Settings />
+          </ProtectedRoute>
+        } />
       </Route>
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />

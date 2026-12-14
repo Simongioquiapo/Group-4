@@ -21,7 +21,8 @@ export function useSalesData() {
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
-        .gt('quantity', 0) // POS should only show available items
+        .gt('quantity', 0) 
+        .eq('is_active', true) // Hide archived items from POS
         .order('name');
       if (prodErr) throw prodErr;
 

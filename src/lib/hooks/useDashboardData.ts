@@ -93,7 +93,8 @@ export function useDashboardData() {
       // ------- Products (for product count, low-stock, expiry) -------
       const { data: products, error: prodErr } = await supabase
         .from('products')
-        .select('id, name, quantity, min_stock, cost_price, selling_price, expiration_date');
+        .select('id, name, quantity, min_stock, cost_price, selling_price, expiration_date')
+        .eq('is_active', true); // Only count active items in KPIs
       if (prodErr) throw prodErr;
 
       const productRows = (products ?? []) as Pick<

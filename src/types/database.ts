@@ -43,6 +43,7 @@ export interface Product {
   quantity: number;
   min_stock: number;
   expiration_date: string | null;
+  is_active: boolean;
   created_at: string;
   updated_at: string;
 }

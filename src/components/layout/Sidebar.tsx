@@ -32,12 +32,12 @@ const nav: NavItem[] = [
   { to: '/categories', label: 'Categories', icon: Tags },
   { to: '/inventory', label: 'Inventory', icon: Boxes },
   { to: '/sales', label: 'Sales', icon: ShoppingCart },
-  { to: '/purchases', label: 'Purchases', icon: Truck },
-  { to: '/suppliers', label: 'Suppliers', icon: Users2 },
+  { to: '/purchases', label: 'Purchases', icon: Truck, adminOnly: true },
+  { to: '/suppliers', label: 'Suppliers', icon: Users2, adminOnly: true },
   { to: '/expiration', label: 'Expiration', icon: CalendarClock },
-  { to: '/reports', label: 'Reports', icon: BarChart3 },
+  { to: '/reports', label: 'Reports', icon: BarChart3, adminOnly: true },
   { to: '/users', label: 'User Management', icon: UserCog, adminOnly: true },
-  { to: '/settings', label: 'Settings', icon: Settings },
+  { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
 ];
 
 interface Props {

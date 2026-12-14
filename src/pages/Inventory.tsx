@@ -17,7 +17,7 @@ type Tab = 'history' | 'in' | 'out';
 
 export default function Inventory() {
   const { products, movements, loading, error, refresh } = useInventoryData();
-  const { user } = useAuth();
+  const { user, isAdmin } = useAuth();
   const { success, error: toastError } = useToast();
 
   const [activeTab, setActiveTab] = useState<Tab>('history');
@@ -87,7 +87,10 @@ export default function Inventory() {
     }
   };
 
-  const productOptions = products.map(p => ({ 
+  // Add a safety filter just in case an archived item slipped through
+  const productOptions = products
+  .filter(p => !p.name.includes('[ARCHIVED]'))
+  .map(p => ({ 
     value: p.id, 
     label: `${p.name} (Stock: ${p.quantity})` 
   }));
@@ -116,14 +119,16 @@ export default function Inventory() {
         >
           <History className="w-4 h-4" /> Movement History
         </button>
-        <button
-          onClick={() => setActiveTab('in')}
-          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
-            activeTab === 'in' ? 'bg-primary/20 text-primary' : 'text-text-sub hover:text-primary'
-          }`}
-        >
-          <ArrowDownToLine className="w-4 h-4" /> Stock-In
-        </button>
+        {isAdmin && (
+          <button
+            onClick={() => setActiveTab('in')}
+            className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+              activeTab === 'in' ? 'bg-primary/20 text-primary' : 'text-text-sub hover:text-primary'
+            }`}
+          >
+            <ArrowDownToLine className="w-4 h-4" /> Stock-In
+          </button>
+        )}
         <button
           onClick={() => setActiveTab('out')}
           className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
@@ -166,7 +171,9 @@ export default function Inventory() {
                     <TR key={m.id}>
                       <TD className="text-xs text-text-sub whitespace-nowrap">{formatDateTime(m.created_at)}</TD>
                       <TD>
-                        <div className="font-medium">{m.products?.name || 'Unknown'}</div>
+                        <div className="font-medium">
+                          {m.products?.name.replace(' [ARCHIVED]', '') || 'Unknown'}
+                        </div>
                         <div className="text-xs text-text-sub font-mono">{m.products?.sku}</div>
                       </TD>
                       <TD>

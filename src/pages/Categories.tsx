@@ -121,7 +121,9 @@ export default function Categories() {
             <THead>
               <TH>Name</TH>
               <TH>Description</TH>
-              <TH align="right">Actions</TH>
+              {isAdmin && (
+                <TH align="right">Actions</TH>
+              )}
             </THead>
             <TBody>
               {categories.map((c) => (

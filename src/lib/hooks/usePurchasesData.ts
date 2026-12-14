@@ -18,10 +18,11 @@ export function usePurchasesData() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Products (all products, not just in-stock)
+      // 1. Fetch Products (exclude archived ones)
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
+        .eq('is_active', true) // Hide archived items from new purchases
         .order('name');
       if (prodErr) throw prodErr;
 
