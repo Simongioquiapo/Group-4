@@ -37,7 +37,7 @@ const nav: NavItem[] = [
   { to: '/expiration', label: 'Expiration', icon: CalendarClock },
   { to: '/reports', label: 'Reports', icon: BarChart3, adminOnly: true },
   { to: '/users', label: 'User Management', icon: UserCog, adminOnly: true },
-  { to: '/settings', label: 'Settings', icon: Settings, adminOnly: true },
+  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
 interface Props {

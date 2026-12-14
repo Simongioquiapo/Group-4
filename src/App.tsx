@@ -63,11 +63,7 @@ export default function App() {
             </ProtectedRoute>
           }
         />
-        <Route path="/settings" element={ 
-          <ProtectedRoute adminOnly>
-            <Settings />
-          </ProtectedRoute>
-        } />
+        <Route path="/settings" element={ <Settings />} />
       </Route>
 
       <Route path="*" element={<Navigate to="/dashboard" replace />} />
