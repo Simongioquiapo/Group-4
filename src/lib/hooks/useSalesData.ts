@@ -34,7 +34,6 @@ export function useSalesData() {
           sale_items ( * )
         `)
         .order('created_at', { ascending: false })
-        .limit(20);
       if (salesErr) throw salesErr;
 
       // 3. Fetch Profiles to map cashier names

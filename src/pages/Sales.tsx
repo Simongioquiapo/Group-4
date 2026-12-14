@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { Search, ShoppingCart, Trash2, Printer, Receipt } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { Search, ShoppingCart, Trash2, Printer, Receipt, Calendar as CalendarIcon } from 'lucide-react';
 import { useSalesData, type SaleWithItems } from '@/lib/hooks/useSalesData';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -7,12 +8,11 @@ import { supabase } from '@/lib/supabase';
 import { formatPeso, formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
 import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Table, THead, TH, TBody, TR, TD } from '@/components/ui/Table';
-import { Badge } from '@/components/ui/Badge';
-import { useSearchParams } from 'react-router-dom';
 
 interface CartItem {
   productId: string;
@@ -24,36 +24,36 @@ interface CartItem {
 
 export default function Sales() {
   const { products, sales, loading: dataLoading, refresh } = useSalesData();
-  const { user, profile, isAdmin } = useAuth();
+  const { user, profile } = useAuth();
   const { success, error: toastError } = useToast();
 
+  // Tab state (URL-aware)
   const [searchParams, setSearchParams] = useSearchParams();
   const initialTab = searchParams.get('tab') === 'history' ? 'history' : 'pos';
   const [activeTab, setActiveTabState] = useState<'pos' | 'history'>(initialTab);
 
-  // Keep URL in sync when tabs are clicked
   const setActiveTab = (tab: 'pos' | 'history') => {
     setActiveTabState(tab);
-    if (tab === 'history') {
-      setSearchParams({ tab: 'history' });
-    } else {
-      setSearchParams({});
-    }
+    if (tab === 'history') setSearchParams({ tab: 'history' });
+    else setSearchParams({});
   };
 
-  // POS State
+  // POS state
   const [search, setSearch] = useState('');
   const [cart, setCart] = useState<CartItem[]>([]);
   const [amountPaid, setAmountPaid] = useState<string>('');
   const [checkingOut, setCheckingOut] = useState(false);
-  
-  // Receipt State
   const [receipt, setReceipt] = useState<SaleWithItems | null>(null);
 
-  // Derived state
+  // History filters
+  const [historySearch, setHistorySearch] = useState('');
+  const [filterCashier, setFilterCashier] = useState('');
+  const [filterDateFrom, setFilterDateFrom] = useState('');
+  const [filterDateTo, setFilterDateTo] = useState('');
+
   const filteredProducts = useMemo(() => {
-    return products.filter(p => 
-      p.name.toLowerCase().includes(search.toLowerCase()) || 
+    return products.filter(p =>
+      p.name.toLowerCase().includes(search.toLowerCase()) ||
       p.sku.toLowerCase().includes(search.toLowerCase())
     );
   }, [products, search]);
@@ -72,7 +72,7 @@ export default function Sales() {
           toastError(`Only ${product.quantity} in stock.`);
           return prev;
         }
-        return prev.map(item => 
+        return prev.map(item =>
           item.productId === productId ? { ...item, quantity: item.quantity + 1 } : item
         );
       }
@@ -90,7 +90,7 @@ export default function Sales() {
     if (qty <= 0) return removeFromCart(productId);
     const item = cart.find(i => i.productId === productId);
     if (item && qty > item.maxStock) return toastError(`Only ${item.maxStock} in stock.`);
-    
+
     setCart(prev => prev.map(i => i.productId === productId ? { ...i, quantity: qty } : i));
   };
 
@@ -125,7 +125,7 @@ export default function Sales() {
         unit_price: item.price,
         subtotal: item.price * item.quantity
       }));
-      
+
       const { error: itemsErr } = await supabase.from('sale_items').insert(saleItems);
       if (itemsErr) throw itemsErr;
 
@@ -163,11 +163,42 @@ export default function Sales() {
     }
   };
 
-  if (dataLoading && activeTab === 'pos') return <div className="p-10 flex justify-center"><Spinner /></div>;
+  // Filtered history sales
+  const filteredSales = useMemo(() => {
+    return sales.filter(s => {
+      const shortId = s.id.slice(0, 8).toLowerCase();
+      const matchesSearch =
+        historySearch.trim() === '' ||
+        shortId.includes(historySearch.toLowerCase()) ||
+        s.id.toLowerCase().includes(historySearch.toLowerCase());
+
+      const cashier = s.profiles?.full_name || 'Unknown';
+      const matchesCashier = filterCashier ? cashier === filterCashier : true;
+
+      const created = new Date(s.created_at);
+      const matchesFrom = filterDateFrom ? created >= new Date(`${filterDateFrom}T00:00:00`) : true;
+      const matchesTo = filterDateTo ? created <= new Date(`${filterDateTo}T23:59:59`) : true;
+
+      return matchesSearch && matchesCashier && matchesFrom && matchesTo;
+    });
+  }, [sales, historySearch, filterCashier, filterDateFrom, filterDateTo]);
+
+  // Unique cashiers for dropdown
+  const cashierOptions = useMemo(() => {
+    const set = new Set<string>();
+    for (const s of sales) {
+      if (s.profiles?.full_name) set.add(s.profiles.full_name);
+    }
+    return Array.from(set).sort();
+  }, [sales]);
+
+  if (dataLoading && activeTab === 'pos') {
+    return <div className="p-10 flex justify-center"><Spinner /></div>;
+  }
 
   return (
     <div className="space-y-4 flex flex-col h-[calc(100vh-8rem)]">
-      
+
       {/* Tabs */}
       <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-lg w-fit shrink-0">
         <button
@@ -189,21 +220,20 @@ export default function Sales() {
       </div>
 
       {activeTab === 'pos' ? (
-        // POS TAB (Existing layout)
         <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
           {/* LEFT: Product Catalog */}
           <div className="flex-1 flex flex-col min-h-0 bg-card border border-border rounded-xl overflow-hidden">
             <div className="p-4 border-b border-border bg-bg/50">
-              <Input 
-                placeholder="Scan barcode or search products..." 
-                value={search} 
-                onChange={(e) => setSearch(e.target.value)} 
+              <Input
+                placeholder="Scan barcode or search products..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
                 leftIcon={<Search className="w-4 h-4" />}
                 className="text-lg py-3"
                 autoFocus
               />
             </div>
-            
+
             <div className="flex-1 overflow-y-auto p-4">
               {filteredProducts.length === 0 ? (
                 <EmptyState title="No products found" description="Try a different search or add stock." />
@@ -272,14 +302,14 @@ export default function Sales() {
                 <span className="text-text-main">Total</span>
                 <span className="text-primary font-mono">{formatPeso(cartTotal)}</span>
               </div>
-              
+
               <div className="space-y-3">
-                <Input 
-                  label="Cash Received" 
-                  type="number" 
+                <Input
+                  label="Cash Received"
+                  type="number"
                   min="0"
-                  value={amountPaid} 
-                  onChange={(e) => setAmountPaid(e.target.value)} 
+                  value={amountPaid}
+                  onChange={(e) => setAmountPaid(e.target.value)}
                   placeholder="0.00"
                   className="text-lg font-mono text-right"
                 />
@@ -289,9 +319,9 @@ export default function Sales() {
                     {formatPeso(Math.max(0, changeDue))}
                   </span>
                 </div>
-                
-                <Button 
-                  onClick={handleCheckout} 
+
+                <Button
+                  onClick={handleCheckout}
                   disabled={cart.length === 0 || Number(amountPaid) < cartTotal}
                   loading={checkingOut}
                   className="w-full py-3 text-lg"
@@ -303,15 +333,61 @@ export default function Sales() {
           </div>
         </div>
       ) : (
-        // HISTORY TAB (New)
+        // HISTORY TAB
         <div className="bg-card border border-border rounded-xl overflow-hidden flex-1 flex flex-col">
           <div className="p-4 border-b border-border">
             <h3 className="font-semibold text-text-main">Recent Transactions</h3>
             <p className="text-xs text-text-sub">View and reprint past receipts.</p>
           </div>
-          {sales.length === 0 ? (
+
+          {/* FILTER BAR */}
+          <div className="p-4 border-b border-border flex flex-col lg:flex-row gap-3">
+            <div className="flex-1 min-w-[200px]">
+              <Input
+                placeholder="Search by receipt ID..."
+                value={historySearch}
+                onChange={(e) => setHistorySearch(e.target.value)}
+                leftIcon={<Search className="w-4 h-4" />}
+              />
+            </div>
+            <div className="w-full lg:w-52 shrink-0">
+              <Select
+                value={filterCashier}
+                onChange={(e) => setFilterCashier(e.target.value)}
+                options={[
+                  { value: '', label: 'All Cashiers' },
+                  ...cashierOptions.map(c => ({ value: c, label: c }))
+                ]}
+              />
+            </div>
+            <div className="w-full lg:w-44 shrink-0">
+              <Input
+                type="date"
+                value={filterDateFrom}
+                onChange={(e) => setFilterDateFrom(e.target.value)}
+                leftIcon={<CalendarIcon className="w-4 h-4" />}
+              />
+            </div>
+            <div className="w-full lg:w-44 shrink-0">
+              <Input
+                type="date"
+                value={filterDateTo}
+                onChange={(e) => setFilterDateTo(e.target.value)}
+                leftIcon={<CalendarIcon className="w-4 h-4" />}
+              />
+            </div>
+          </div>
+
+          {filteredSales.length === 0 ? (
             <div className="flex-1 flex items-center justify-center">
-              <EmptyState title="No transactions yet" description="Sales you make will appear here." />
+              <EmptyState
+                title={sales.length === 0 ? "No transactions yet" : "No matching transactions"}
+                description={
+                  sales.length === 0
+                    ? "Sales you make will appear here."
+                    : "Try adjusting your filters."
+                }
+              />
             </div>
           ) : (
             <div className="overflow-y-auto">
@@ -324,7 +400,7 @@ export default function Sales() {
                   <TH align="center">Action</TH>
                 </THead>
                 <TBody>
-                  {sales.map(s => (
+                  {filteredSales.map(s => (
                     <TR key={s.id}>
                       <TD className="text-sm">{formatDateTime(s.created_at)}</TD>
                       <TD>{s.profiles?.full_name || 'Unknown'}</TD>
@@ -344,7 +420,6 @@ export default function Sales() {
         </div>
       )}
 
-      {/* Receipt Modal */}
       <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />
     </div>
   );
