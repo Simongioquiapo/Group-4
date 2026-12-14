@@ -25,6 +25,7 @@ export default function Products() {
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
   const [showArchived, setShowArchived] = useState(false);
+  const [filterSupplier, setFilterSupplier] = useState('');
 
   // Form state
   const [modalOpen, setModalOpen] = useState(false);
@@ -50,15 +51,20 @@ export default function Products() {
       const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
                             p.sku.toLowerCase().includes(search.toLowerCase());
       const matchesCategory = filterCategory ? p.category_id === filterCategory : true;
-      return matchesSearch && matchesCategory;
+      const matchesSupplier = 
+        filterSupplier === '' ? true : 
+        filterSupplier === 'unassigned' ? !p.supplier_id : 
+        p.supplier_id === filterSupplier;
+
+      return matchesSearch && matchesCategory && matchesSupplier;
     });
-  }, [products, search, filterCategory, showArchived]);
+  }, [products, search, filterCategory, filterSupplier, showArchived]);
 
   const openAdd = () => {
     setEditing(null);
     setFormData({
-      name: '', sku: '', category_id: categories[0]?.id || '', 
-      supplier_id: suppliers[0]?.id || '', cost_price: '', selling_price: '', 
+      name: '', sku: '', category_id: '', 
+      supplier_id: '', cost_price: '', selling_price: '', 
       quantity: '0', min_stock: '5', expiration_date: ''
     });
     setModalOpen(true);
@@ -212,8 +218,15 @@ export default function Products() {
     setActionType(type);
   };
 
-  const catOptions = categories.map(c => ({ value: c.id, label: c.name }));
-  const supOptions = suppliers.map(s => ({ value: s.id, label: s.name }));
+  const catOptions = [
+    { value: '', label: 'Uncategorized' },
+    ...categories.map(c => ({ value: c.id, label: c.name }))
+  ];
+  
+  const supOptions = [
+    { value: '', label: 'Unassigned' },
+    ...suppliers.map(s => ({ value: s.id, label: s.name }))
+  ];
 
   return (
     <div className="space-y-4">
@@ -262,11 +275,22 @@ export default function Products() {
             leftIcon={<Search className="w-4 h-4" />}
           />
         </div>
-        <div className="sm:w-64">
+        <div className="sm:w-56">
           <Select 
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             options={[{ value: '', label: 'All Categories' }, ...catOptions]}
+          />
+        </div>
+        <div className="sm:w-56">
+          <Select 
+            value={filterSupplier}
+            onChange={(e) => setFilterSupplier(e.target.value)}
+            options={[
+              { value: '', label: 'All Suppliers' },
+              { value: 'unassigned', label: 'Unassigned' },
+              ...suppliers.map(s => ({ value: s.id, label: s.name }))
+            ]}
           />
         </div>
       </div>
@@ -298,12 +322,14 @@ export default function Products() {
               {filteredProducts.map((p) => {
                 const isLowStock = p.quantity <= p.min_stock && p.quantity > 0;
                 const catName = categories.find(c => c.id === p.category_id)?.name || '—';
+                const supName = suppliers.find(s => s.id === p.supplier_id)?.name || 'Unassigned';
                 
                 return (
                   <TR key={p.id} className={showArchived ? 'opacity-70' : ''}>
                     <TD>
                       <div className="font-medium">{p.name}</div>
                       <div className="text-xs text-text-sub">{catName}</div>
+                      <div className="text-xs text-blue-400">{supName}</div>
                     </TD>
                     <TD className="text-text-sub font-mono text-xs">{p.sku}</TD>
                     <TD align="right">{formatPeso(p.selling_price)}</TD>
@@ -370,8 +396,8 @@ export default function Products() {
           <Input label="SKU (Barcode/Code)" value={formData.sku} onChange={(e) => setFormData({...formData, sku: e.target.value})} placeholder="e.g. BEV-COKE-1500" required />
           <Input label="Expiration Date (optional)" type="date" value={formData.expiration_date} onChange={(e) => setFormData({...formData, expiration_date: e.target.value})} />
           
-          <Select label="Category" value={formData.category_id} onChange={(e) => setFormData({...formData, category_id: e.target.value})} options={catOptions} placeholder="Select category" />
-          <Select label="Supplier" value={formData.supplier_id} onChange={(e) => setFormData({...formData, supplier_id: e.target.value})} options={supOptions} placeholder="Select supplier" />
+          <Select label="Category" value={formData.category_id} onChange={(e) => setFormData({...formData, category_id: e.target.value})} options={catOptions} />
+          <Select label="Supplier" value={formData.supplier_id} onChange={(e) => setFormData({...formData, supplier_id: e.target.value})} options={supOptions} />
 
           <Input label="Cost Price (₱)" type="number" step="0.01" min="0" value={formData.cost_price} onChange={(e) => setFormData({...formData, cost_price: e.target.value})} required />
           <Input label="Selling Price (₱)" type="number" step="0.01" min="0" value={formData.selling_price} onChange={(e) => setFormData({...formData, selling_price: e.target.value})} required />

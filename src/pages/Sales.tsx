@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Search, ShoppingCart, Trash2, Printer, CheckCircle2 } from 'lucide-react';
+import { Search, ShoppingCart, Trash2, Printer, Receipt } from 'lucide-react';
 import { useSalesData, type SaleWithItems } from '@/lib/hooks/useSalesData';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -11,6 +11,8 @@ import { Modal } from '@/components/ui/Modal';
 import { Spinner } from '@/components/ui/Spinner';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { Table, THead, TH, TBody, TR, TD } from '@/components/ui/Table';
+import { Badge } from '@/components/ui/Badge';
+import { useSearchParams } from 'react-router-dom';
 
 interface CartItem {
   productId: string;
@@ -21,9 +23,23 @@ interface CartItem {
 }
 
 export default function Sales() {
-  const { products, loading: dataLoading, refresh } = useSalesData();
-  const { user, profile } = useAuth();
+  const { products, sales, loading: dataLoading, refresh } = useSalesData();
+  const { user, profile, isAdmin } = useAuth();
   const { success, error: toastError } = useToast();
+
+  const [searchParams, setSearchParams] = useSearchParams();
+  const initialTab = searchParams.get('tab') === 'history' ? 'history' : 'pos';
+  const [activeTab, setActiveTabState] = useState<'pos' | 'history'>(initialTab);
+
+  // Keep URL in sync when tabs are clicked
+  const setActiveTab = (tab: 'pos' | 'history') => {
+    setActiveTabState(tab);
+    if (tab === 'history') {
+      setSearchParams({ tab: 'history' });
+    } else {
+      setSearchParams({});
+    }
+  };
 
   // POS State
   const [search, setSearch] = useState('');
@@ -88,7 +104,6 @@ export default function Sales() {
 
     setCheckingOut(true);
     try {
-      // 1. Create the Sale Header
       const { data: saleData, error: saleErr } = await supabase
         .from('sales')
         .insert({
@@ -102,7 +117,6 @@ export default function Sales() {
 
       if (saleErr || !saleData) throw saleErr || new Error('Failed to create sale.');
 
-      // 2. Insert Sale Items
       const saleItems = cart.map(item => ({
         sale_id: saleData.id,
         product_id: item.productId,
@@ -115,17 +129,12 @@ export default function Sales() {
       const { error: itemsErr } = await supabase.from('sale_items').insert(saleItems);
       if (itemsErr) throw itemsErr;
 
-      // 3. Update Inventory & Movements
-      // Note: For simplicity, we are doing this in a loop. 
-      // In a high-traffic production app, this should be an RPC function.
       for (const item of cart) {
         const currentProd = products.find(p => p.id === item.productId);
         if (!currentProd) continue;
 
         const newQty = currentProd.quantity - item.quantity;
-        
         await supabase.from('products').update({ quantity: newQty }).eq('id', item.productId);
-        
         await supabase.from('stock_movements').insert({
           product_id: item.productId,
           user_id: user?.id,
@@ -136,7 +145,6 @@ export default function Sales() {
         });
       }
 
-      // 4. Prepare receipt data
       const receiptObj: SaleWithItems = {
         ...saleData,
         sale_items: saleItems.map(si => ({ ...si, id: crypto.randomUUID(), created_at: new Date().toISOString() })),
@@ -147,7 +155,7 @@ export default function Sales() {
       success('Sale completed successfully!');
       setCart([]);
       setAmountPaid('');
-      refresh(); // Refresh product stock
+      refresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Checkout failed.');
     } finally {
@@ -155,121 +163,186 @@ export default function Sales() {
     }
   };
 
-  if (dataLoading) return <div className="p-10 flex justify-center"><Spinner /></div>;
+  if (dataLoading && activeTab === 'pos') return <div className="p-10 flex justify-center"><Spinner /></div>;
 
   return (
-    <div className="flex flex-col lg:flex-row gap-4 h-[calc(100vh-8rem)]">
+    <div className="space-y-4 flex flex-col h-[calc(100vh-8rem)]">
       
-      {/* LEFT: Product Catalog */}
-      <div className="flex-1 flex flex-col min-h-0 bg-card border border-border rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-border bg-bg/50">
-          <Input 
-            placeholder="Scan barcode or search products..." 
-            value={search} 
-            onChange={(e) => setSearch(e.target.value)} 
-            leftIcon={<Search className="w-4 h-4" />}
-            className="text-lg py-3"
-            autoFocus
-          />
-        </div>
-        
-        <div className="flex-1 overflow-y-auto p-4">
-          {filteredProducts.length === 0 ? (
-            <EmptyState title="No products found" description="Try a different search or add stock." />
-          ) : (
-            <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-              {filteredProducts.map(p => (
-                <button
-                  key={p.id}
-                  onClick={() => addToCart(p.id)}
-                  className="flex flex-col items-start p-3 bg-bg border border-border rounded-lg hover:border-primary hover:bg-primary/5 transition text-left"
-                >
-                  <span className="font-semibold text-sm line-clamp-2 leading-tight mb-2 text-text-main">{p.name}</span>
-                  <div className="mt-auto w-full flex items-center justify-between">
-                    <span className="text-primary font-mono text-sm">{formatPeso(p.selling_price)}</span>
-                    <span className="text-xs text-text-sub bg-border/50 px-1.5 py-0.5 rounded">{p.quantity} left</span>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
+      {/* Tabs */}
+      <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-lg w-fit shrink-0">
+        <button
+          onClick={() => setActiveTab('pos')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+            activeTab === 'pos' ? 'bg-border/60 text-text-main' : 'text-text-sub hover:text-text-main'
+          }`}
+        >
+          <ShoppingCart className="w-4 h-4" /> POS Terminal
+        </button>
+        <button
+          onClick={() => setActiveTab('history')}
+          className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
+            activeTab === 'history' ? 'bg-border/60 text-text-main' : 'text-text-sub hover:text-text-main'
+          }`}
+        >
+          <Receipt className="w-4 h-4" /> Transaction History
+        </button>
       </div>
 
-      {/* RIGHT: Cart & Checkout */}
-      <div className="w-full lg:w-96 flex flex-col bg-card border border-border rounded-xl overflow-hidden shrink-0">
-        <div className="p-4 border-b border-border flex items-center justify-between bg-bg/50">
-          <div className="flex items-center gap-2">
-            <ShoppingCart className="w-5 h-5 text-primary" />
-            <h3 className="font-semibold text-text-main">Current Sale</h3>
-          </div>
-          <span className="bg-primary text-bg text-xs font-bold px-2 py-0.5 rounded-full">{cart.length} items</span>
-        </div>
-
-        <div className="flex-1 overflow-y-auto p-4">
-          {cart.length === 0 ? (
-            <div className="h-full flex items-center justify-center text-text-sub text-sm">
-              Click products to add them to the cart.
-            </div>
-          ) : (
-            <div className="space-y-3">
-              {cart.map(item => (
-                <div key={item.productId} className="flex flex-col gap-2 p-3 bg-bg border border-border rounded-lg">
-                  <div className="flex justify-between items-start gap-2">
-                    <span className="text-sm font-medium text-text-main leading-tight">{item.name}</span>
-                    <button onClick={() => removeFromCart(item.productId)} className="text-text-sub hover:text-red-400">
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2 border border-border rounded bg-card">
-                      <button onClick={() => updateCartQty(item.productId, item.quantity - 1)} className="px-2 py-1 hover:text-primary">-</button>
-                      <span className="text-sm w-6 text-center font-mono">{item.quantity}</span>
-                      <button onClick={() => updateCartQty(item.productId, item.quantity + 1)} className="px-2 py-1 hover:text-primary">+</button>
-                    </div>
-                    <span className="font-mono text-sm">{formatPeso(item.price * item.quantity)}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Checkout Area */}
-        <div className="p-4 border-t border-border bg-bg/80">
-          <div className="flex justify-between text-lg font-bold mb-4">
-            <span className="text-text-main">Total</span>
-            <span className="text-primary font-mono">{formatPeso(cartTotal)}</span>
-          </div>
-          
-          <div className="space-y-3">
-            <Input 
-              label="Cash Received" 
-              type="number" 
-              min="0"
-              value={amountPaid} 
-              onChange={(e) => setAmountPaid(e.target.value)} 
-              placeholder="0.00"
-              className="text-lg font-mono text-right"
-            />
-            <div className="flex justify-between text-sm">
-              <span className="text-text-sub">Change Due</span>
-              <span className={changeDue < 0 ? 'text-red-400 font-mono' : 'text-text-main font-mono font-bold'}>
-                {formatPeso(Math.max(0, changeDue))}
-              </span>
+      {activeTab === 'pos' ? (
+        // POS TAB (Existing layout)
+        <div className="flex flex-col lg:flex-row gap-4 flex-1 min-h-0">
+          {/* LEFT: Product Catalog */}
+          <div className="flex-1 flex flex-col min-h-0 bg-card border border-border rounded-xl overflow-hidden">
+            <div className="p-4 border-b border-border bg-bg/50">
+              <Input 
+                placeholder="Scan barcode or search products..." 
+                value={search} 
+                onChange={(e) => setSearch(e.target.value)} 
+                leftIcon={<Search className="w-4 h-4" />}
+                className="text-lg py-3"
+                autoFocus
+              />
             </div>
             
-            <Button 
-              onClick={handleCheckout} 
-              disabled={cart.length === 0 || Number(amountPaid) < cartTotal}
-              loading={checkingOut}
-              className="w-full py-3 text-lg"
-            >
-              Complete Sale
-            </Button>
+            <div className="flex-1 overflow-y-auto p-4">
+              {filteredProducts.length === 0 ? (
+                <EmptyState title="No products found" description="Try a different search or add stock." />
+              ) : (
+                <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
+                  {filteredProducts.map(p => (
+                    <button
+                      key={p.id}
+                      onClick={() => addToCart(p.id)}
+                      className="flex flex-col items-start p-3 bg-bg border border-border rounded-lg hover:border-primary hover:bg-primary/5 transition text-left"
+                    >
+                      <span className="font-semibold text-sm line-clamp-2 leading-tight mb-2 text-text-main">{p.name}</span>
+                      <div className="mt-auto w-full flex items-center justify-between">
+                        <span className="text-primary font-mono text-sm">{formatPeso(p.selling_price)}</span>
+                        <span className="text-xs text-text-sub bg-border/50 px-1.5 py-0.5 rounded">{p.quantity} left</span>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* RIGHT: Cart & Checkout */}
+          <div className="w-full lg:w-96 flex flex-col bg-card border border-border rounded-xl overflow-hidden shrink-0">
+            <div className="p-4 border-b border-border flex items-center justify-between bg-bg/50">
+              <div className="flex items-center gap-2">
+                <ShoppingCart className="w-5 h-5 text-primary" />
+                <h3 className="font-semibold text-text-main">Current Sale</h3>
+              </div>
+              <span className="bg-primary text-bg text-xs font-bold px-2 py-0.5 rounded-full">{cart.length} items</span>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-4">
+              {cart.length === 0 ? (
+                <div className="h-full flex items-center justify-center text-text-sub text-sm">
+                  Click products to add them to the cart.
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  {cart.map(item => (
+                    <div key={item.productId} className="flex flex-col gap-2 p-3 bg-bg border border-border rounded-lg">
+                      <div className="flex justify-between items-start gap-2">
+                        <span className="text-sm font-medium text-text-main leading-tight">{item.name}</span>
+                        <button onClick={() => removeFromCart(item.productId)} className="text-text-sub hover:text-red-400">
+                          <Trash2 className="w-4 h-4" />
+                        </button>
+                      </div>
+                      <div className="flex items-center justify-between">
+                        <div className="flex items-center gap-2 border border-border rounded bg-card">
+                          <button onClick={() => updateCartQty(item.productId, item.quantity - 1)} className="px-2 py-1 hover:text-primary">-</button>
+                          <span className="text-sm w-6 text-center font-mono">{item.quantity}</span>
+                          <button onClick={() => updateCartQty(item.productId, item.quantity + 1)} className="px-2 py-1 hover:text-primary">+</button>
+                        </div>
+                        <span className="font-mono text-sm">{formatPeso(item.price * item.quantity)}</span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Checkout Area */}
+            <div className="p-4 border-t border-border bg-bg/80">
+              <div className="flex justify-between text-lg font-bold mb-4">
+                <span className="text-text-main">Total</span>
+                <span className="text-primary font-mono">{formatPeso(cartTotal)}</span>
+              </div>
+              
+              <div className="space-y-3">
+                <Input 
+                  label="Cash Received" 
+                  type="number" 
+                  min="0"
+                  value={amountPaid} 
+                  onChange={(e) => setAmountPaid(e.target.value)} 
+                  placeholder="0.00"
+                  className="text-lg font-mono text-right"
+                />
+                <div className="flex justify-between text-sm">
+                  <span className="text-text-sub">Change Due</span>
+                  <span className={changeDue < 0 ? 'text-red-400 font-mono' : 'text-text-main font-mono font-bold'}>
+                    {formatPeso(Math.max(0, changeDue))}
+                  </span>
+                </div>
+                
+                <Button 
+                  onClick={handleCheckout} 
+                  disabled={cart.length === 0 || Number(amountPaid) < cartTotal}
+                  loading={checkingOut}
+                  className="w-full py-3 text-lg"
+                >
+                  Complete Sale
+                </Button>
+              </div>
+            </div>
           </div>
         </div>
-      </div>
+      ) : (
+        // HISTORY TAB (New)
+        <div className="bg-card border border-border rounded-xl overflow-hidden flex-1 flex flex-col">
+          <div className="p-4 border-b border-border">
+            <h3 className="font-semibold text-text-main">Recent Transactions</h3>
+            <p className="text-xs text-text-sub">View and reprint past receipts.</p>
+          </div>
+          {sales.length === 0 ? (
+            <div className="flex-1 flex items-center justify-center">
+              <EmptyState title="No transactions yet" description="Sales you make will appear here." />
+            </div>
+          ) : (
+            <div className="overflow-y-auto">
+              <Table>
+                <THead>
+                  <TH>Date & Time</TH>
+                  <TH>Cashier</TH>
+                  <TH align="right">Items</TH>
+                  <TH align="right">Total Amount</TH>
+                  <TH align="center">Action</TH>
+                </THead>
+                <TBody>
+                  {sales.map(s => (
+                    <TR key={s.id}>
+                      <TD className="text-sm">{formatDateTime(s.created_at)}</TD>
+                      <TD>{s.profiles?.full_name || 'Unknown'}</TD>
+                      <TD align="right">{s.sale_items.length}</TD>
+                      <TD align="right" className="font-mono text-primary">{formatPeso(s.total_amount)}</TD>
+                      <TD align="center">
+                        <Button variant="secondary" size="sm" onClick={() => setReceipt(s)}>
+                          View Receipt
+                        </Button>
+                      </TD>
+                    </TR>
+                  ))}
+                </TBody>
+              </Table>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Receipt Modal */}
       <ReceiptModal receipt={receipt} onClose={() => setReceipt(null)} />
@@ -289,7 +362,7 @@ function ReceiptModal({ receipt, onClose }: { receipt: SaleWithItems | null, onC
     <Modal
       open={!!receipt}
       onClose={onClose}
-      title="Sale Complete"
+      title="Receipt"
       footer={
         <>
           <Button variant="secondary" onClick={onClose}>Close</Button>
@@ -341,7 +414,7 @@ function ReceiptModal({ receipt, onClose }: { receipt: SaleWithItems | null, onC
 
         <div className="text-center mt-6 text-xs text-gray-500">
           <p>Salamat po! Come again.</p>
-          <p>Cashier: {receipt.profiles?.full_name}</p>
+          <p>Cashier: {receipt.profiles?.full_name || 'Cashier'}</p>
         </div>
       </div>
     </Modal>

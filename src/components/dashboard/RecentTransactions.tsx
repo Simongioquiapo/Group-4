@@ -29,7 +29,7 @@ export function RecentTransactions({ sales }: { sales: RecentSale[] }) {
               {formatPeso(s.total_amount)}
             </div>
             <Link
-              to="/sales"
+              to="/sales?tab=history"
               className="text-xs text-primary hover:underline"
             >
               View sales

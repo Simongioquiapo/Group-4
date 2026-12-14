@@ -22,6 +22,8 @@ export default function Inventory() {
 
   const [activeTab, setActiveTab] = useState<Tab>('history');
   const [search, setSearch] = useState('');
+  const [filterProduct, setFilterProduct] = useState('');
+  const [filterType, setFilterType] = useState('');
 
   // Form State
   const [formData, setFormData] = useState({
@@ -37,7 +39,6 @@ export default function Inventory() {
       return toastError('Please select a product and enter a quantity.');
     }
 
-    // Safety check for Stock-In
     if (activeTab === 'in' && !isAdmin) {
       return toastError('Only administrators can record stock-in.');
     }
@@ -45,26 +46,22 @@ export default function Inventory() {
     const qty = Number(formData.quantity);
     if (qty <= 0) return toastError('Quantity must be greater than 0.');
 
-    // Find the product BEFORE trying to insert the movement
     const product = products.find(p => p.id === formData.product_id);
     if (!product) {
       return toastError('Product not found. Please refresh the page.');
     }
 
-    // Check stock for 'out' movements
-    if (activeTab === 'out') {
-      if (product.quantity < qty) {
-        return toastError(`Cannot remove ${qty} items. Only ${product.quantity} in stock.`);
-      }
+    if (activeTab === 'out' && product.quantity < qty) {
+      return toastError(`Cannot remove ${qty} items. Only ${product.quantity} in stock.`);
     }
 
     setSubmitting(true);
     const isIn = activeTab === 'in';
     const movementType = isIn ? 'in' : 'out';
-    const adjustment = isIn ? qty : -qty; // DB uses negative for 'out'
+    const adjustment = isIn ? qty : -qty;
 
     try {
-      // 1. Insert movement record FIRST
+      // 1. Insert movement record
       const { error: movErr } = await supabase.from('stock_movements').insert({
         product_id: formData.product_id,
         user_id: user?.id,
@@ -74,18 +71,18 @@ export default function Inventory() {
       });
       if (movErr) throw movErr;
 
-      // 2. Update the product quantity SECOND
+      // 2. Update the product quantity
       const newQuantity = product.quantity + adjustment;
       const { error: prodErr } = await supabase
         .from('products')
         .update({ quantity: newQuantity })
         .eq('id', product.id);
-        
+
       if (prodErr) throw prodErr;
 
       success(`Stock-${isIn ? 'in' : 'out'} recorded successfully.`);
       setFormData({ product_id: '', quantity: '', reason: '' });
-      setActiveTab('history'); // Flip back to history
+      setActiveTab('history');
       refresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to record movement.');
@@ -94,18 +91,23 @@ export default function Inventory() {
     }
   };
 
-  // Add a safety filter just in case an archived item slipped through
   const productOptions = products
-  .filter(p => !p.name.includes('[ARCHIVED]'))
-  .map(p => ({ 
-    value: p.id, 
-    label: `${p.name} (Stock: ${p.quantity})` 
-  }));
+    .filter(p => !p.name.includes('[ARCHIVED]'))
+    .map(p => ({
+      value: p.id,
+      label: `${p.name} (Stock: ${p.quantity})`
+    }));
 
-  const filteredMovements = movements.filter(m => 
-    m.products?.name.toLowerCase().includes(search.toLowerCase()) ||
-    m.reason?.toLowerCase().includes(search.toLowerCase())
-  );
+  const filteredMovements = movements.filter(m => {
+    const matchesSearch =
+      (m.products?.name.toLowerCase().includes(search.toLowerCase()) ?? false) ||
+      (m.reason?.toLowerCase().includes(search.toLowerCase()) ?? false);
+
+    const matchesProduct = filterProduct ? m.product_id === filterProduct : true;
+    const matchesType = filterType ? m.type === filterType : true;
+
+    return matchesSearch && matchesProduct && matchesType;
+  });
 
   return (
     <div className="space-y-4">
@@ -126,6 +128,7 @@ export default function Inventory() {
         >
           <History className="w-4 h-4" /> Movement History
         </button>
+
         {isAdmin && (
           <button
             onClick={() => setActiveTab('in')}
@@ -136,6 +139,7 @@ export default function Inventory() {
             <ArrowDownToLine className="w-4 h-4" /> Stock-In
           </button>
         )}
+
         <button
           onClick={() => setActiveTab('out')}
           className={`flex items-center gap-2 px-4 py-2 text-sm font-medium rounded-md transition-colors ${
@@ -153,15 +157,38 @@ export default function Inventory() {
         ) : activeTab === 'history' ? (
           // HISTORY TAB
           <div className="space-y-4">
-            <div className="w-full sm:w-72">
-              <Input 
-                placeholder="Search history..." 
-                value={search} 
-                onChange={(e) => setSearch(e.target.value)} 
-                leftIcon={<Search className="w-4 h-4" />}
-              />
+            <div className="flex flex-col sm:flex-row gap-3">
+              <div className="flex-1 min-w-[200px]">
+                <Input
+                  placeholder="Search history..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  leftIcon={<Search className="w-4 h-4" />}
+                />
+              </div>
+              <div className="w-full sm:w-64 shrink-0">
+                <Select
+                  value={filterProduct}
+                  onChange={(e) => setFilterProduct(e.target.value)}
+                  options={[
+                    { value: '', label: 'All Products' },
+                    ...products.map(p => ({ value: p.id, label: p.name }))
+                  ]}
+                />
+              </div>
+              <div className="w-full sm:w-44 shrink-0">
+                <Select
+                  value={filterType}
+                  onChange={(e) => setFilterType(e.target.value)}
+                  options={[
+                    { value: '', label: 'All Types' },
+                    { value: 'in', label: 'Stock-In' },
+                    { value: 'out', label: 'Stock-Out' },
+                  ]}
+                />
+              </div>
             </div>
-            
+
             {filteredMovements.length === 0 ? (
               <EmptyState title="No movements recorded" description="Stock-in and stock-out records will appear here." />
             ) : (
@@ -178,9 +205,7 @@ export default function Inventory() {
                     <TR key={m.id}>
                       <TD className="text-xs text-text-sub whitespace-nowrap">{formatDateTime(m.created_at)}</TD>
                       <TD>
-                        <div className="font-medium">
-                          {m.products?.name.replace(' [ARCHIVED]', '') || 'Unknown'}
-                        </div>
+                        <div className="font-medium">{m.products?.name?.replace(' [ARCHIVED]', '') || 'Unknown'}</div>
                         <div className="text-xs text-text-sub font-mono">{m.products?.sku}</div>
                       </TD>
                       <TD>
@@ -205,32 +230,32 @@ export default function Inventory() {
               {activeTab === 'in' ? 'Record Stock-In' : 'Record Stock-Out (Damage, Theft, etc.)'}
             </h3>
             <form onSubmit={handleSubmit} className="space-y-4">
-              <Select 
-                label="Select Product" 
-                value={formData.product_id} 
-                onChange={(e) => setFormData({...formData, product_id: e.target.value})} 
-                options={productOptions} 
-                placeholder="Search products..." 
-                required 
+              <Select
+                label="Select Product"
+                value={formData.product_id}
+                onChange={(e) => setFormData({...formData, product_id: e.target.value})}
+                options={productOptions}
+                placeholder="Select product..."
+                required
               />
-              <Input 
-                label="Quantity" 
-                type="number" 
-                min="1" 
-                value={formData.quantity} 
-                onChange={(e) => setFormData({...formData, quantity: e.target.value})} 
-                placeholder="e.g. 50" 
-                required 
+              <Input
+                label="Quantity"
+                type="number"
+                min="1"
+                value={formData.quantity}
+                onChange={(e) => setFormData({...formData, quantity: e.target.value})}
+                placeholder="e.g. 50"
+                required
               />
-              <Input 
-                label="Reason / Notes" 
-                value={formData.reason} 
-                onChange={(e) => setFormData({...formData, reason: e.target.value})} 
-                placeholder={activeTab === 'in' ? "e.g. New delivery from supplier" : "e.g. Expired items thrown away"} 
+              <Input
+                label="Reason / Notes"
+                value={formData.reason}
+                onChange={(e) => setFormData({...formData, reason: e.target.value})}
+                placeholder={activeTab === 'in' ? "e.g. New delivery from supplier" : "e.g. Expired items thrown away"}
               />
-              <Button 
-                type="submit" 
-                loading={submitting} 
+              <Button
+                type="submit"
+                loading={submitting}
                 variant={activeTab === 'out' ? 'danger' : 'primary'}
                 className="w-full"
               >

@@ -21,8 +21,8 @@ export function useSalesData() {
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
-        .gt('quantity', 0) 
-        .eq('is_active', true) // Hide archived items from POS
+        .gt('quantity', 0)
+        .eq('is_active', true)
         .order('name');
       if (prodErr) throw prodErr;
 
@@ -37,8 +37,26 @@ export function useSalesData() {
         .limit(20);
       if (salesErr) throw salesErr;
 
+      // 3. Fetch Profiles to map cashier names
+      const { data: profilesData, error: profilesErr } = await supabase
+        .from('profiles')
+        .select('id, full_name');
+      if (profilesErr) throw profilesErr;
+
+      // Create a map of user_id -> full_name
+      const profileMap = new Map<string, string>();
+      (profilesData ?? []).forEach((p) => {
+        profileMap.set(p.id, p.full_name || 'Unknown');
+      });
+
+      // Attach profile names to sales
+      const formattedSales: SaleWithItems[] = (salesData ?? []).map((s) => ({
+        ...s,
+        profiles: { full_name: profileMap.get(s.user_id) || 'Unknown' }
+      }));
+
       setProducts(prodData as Product[]);
-      setSales(salesData as unknown as SaleWithItems[]);
+      setSales(formattedSales);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to load sales data.');
     } finally {

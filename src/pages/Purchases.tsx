@@ -108,10 +108,13 @@ export default function Purchases() {
         const newQty = prod.quantity + l.quantity;
         const updateData: any = { quantity: newQty };
         
-        // Also update cost price if it changed (moving average is complex, 
-        // so we'll just update it to the latest cost to keep it simple)
         if (l.unitCost !== prod.cost_price) {
           updateData.cost_price = l.unitCost;
+        }
+
+        // This is the critical part:
+        if (!prod.supplier_id && supplierId) {
+          updateData.supplier_id = supplierId;
         }
 
         await supabase.from('products').update(updateData).eq('id', l.productId);

@@ -31,7 +31,7 @@ export const Select = forwardRef<HTMLSelectElement, Props>(function Select(
           id={selectId}
           ref={ref}
           className={cn(
-            'w-full appearance-none bg-bg border rounded-lg px-3 pr-9 py-2.5 text-sm text-text-main',
+            'w-full appearance-none bg-bg border rounded-lg px-3 pr-10 py-2.5 text-sm text-text-main truncate',
             'focus:outline-none focus:border-primary transition cursor-pointer',
             error ? 'border-red-500/60' : 'border-border',
             className
