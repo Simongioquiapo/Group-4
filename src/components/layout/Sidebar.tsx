@@ -12,7 +12,6 @@ import {
   UserCog,
   Settings,
   LogOut,
-  PackageSearch,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -77,7 +76,11 @@ export function Sidebar({ open, onClose }: Props) {
       >
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
           <div className="w-9 h-9 rounded-lg bg-bg border border-border flex items-center justify-center">
-            <PackageSearch className="w-5 h-5 text-primary" />
+            <img
+              src="/image/logo.png"
+              alt="SariStock Logo"
+              className="w-9 h-9 object-contain rounded-lg"
+            />
           </div>
           <div>
             <div className="text-sm font-semibold text-text-main">SariStock</div>

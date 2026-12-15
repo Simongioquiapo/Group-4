@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { PackageSearch, Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Mail, Lock, Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 
@@ -42,8 +42,12 @@ export default function Login() {
     <div className="min-h-screen bg-bg flex items-center justify-center px-4">
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center mb-4">
-            <PackageSearch className="w-7 h-7 text-primary" />
+          <div className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center mb-4 overflow-hidden">
+            <img
+              src="/image/logo.png"
+              alt="SariStock"
+              className="w-full h-full object-contain p-1.5"
+            />
           </div>
           <h1 className="text-2xl font-semibold text-text-main">SariStock</h1>
           <p className="text-text-sub text-sm mt-1">Inventory & Stock Monitoring</p>
