@@ -1,14 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Mail, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
+import { useAuth } from '@/context/AuthContext';
 
 export default function ForgotPassword() {
   const { success, error } = useToast();
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
+  const { signOut } = useAuth();
+  const navigate = useNavigate();
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -59,12 +62,15 @@ export default function ForgotPassword() {
                 Click it to choose a new password.
               </p>
             </div>
-            <Link
-              to="/login"
+            <button
+              onClick={async () => {
+                await signOut();
+                navigate('/login', { replace: true });
+              }}
               className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             >
               <ArrowLeft className="w-4 h-4" /> Back to sign in
-            </Link>
+            </button>
           </div>
         ) : (
           <form
@@ -98,12 +104,15 @@ export default function ForgotPassword() {
             </button>
 
             <p className="text-center text-sm text-text-sub pt-2">
-              <Link
-                to="/login"
-                className="inline-flex items-center gap-1 text-primary hover:underline"
+              <button
+                onClick={async () => {
+                  await signOut();
+                  navigate('/login', { replace: true });
+                }}
+                className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
               >
-                <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
-              </Link>
+                <ArrowLeft className="w-4 h-4" /> Back to sign in
+              </button>
             </p>
           </form>
         )}
