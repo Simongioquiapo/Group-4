@@ -176,6 +176,36 @@ WHERE id = (SELECT id FROM auth.users WHERE email = 'you@example.com');
 
 ---
 
+## Deploying to Vercel
+
+You can deploy your own copy in ~5 minutes:
+
+1. Push this repo to GitHub.
+2. Go to https://vercel.com/new → **Import** your repo.
+3. Use these settings:
+   - **Framework Preset:** Vite
+   - **Build Command:** `npm run build`
+   - **Output Directory:** `dist`
+4. Add environment variables (same values as your local `.env`):
+   - `VITE_SUPABASE_URL`
+   - `VITE_SUPABASE_PUBLISHABLE_KEY`
+5. Click **Deploy**.
+6. Copy your new Vercel URL (e.g., `https://your-app.vercel.app`).
+7. Update Supabase Auth URL configuration:
+   - **Site URL:** `https://your-app.vercel.app`
+   - **Redirect URLs:**
+     ```
+     https://your-app.vercel.app
+     https://your-app.vercel.app/login
+     https://your-app.vercel.app/register
+     https://your-app.vercel.app/reset-password
+     https://your-app.vercel.app/**
+     ```
+
+The included `vercel.json` already handles SPA rewrites so refreshing on `/products` or `/reports` won't 404.
+
+---
+
 ## Project Structure
 
 ```
