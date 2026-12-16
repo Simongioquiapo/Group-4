@@ -18,13 +18,14 @@ export function usePurchasesData() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Products (exclude archived ones)
+      // Optional: exclude expired items from new purchases
+      const today = new Date().toISOString().split('T')[0];
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
-        .eq('is_active', true) // Hide archived items from new purchases
+        .eq('is_active', true)
+        .or(`expiration_date.is.null,expiration_date.gte.${today}`)
         .order('name');
-      if (prodErr) throw prodErr;
 
       // 2. Fetch Suppliers
       const { data: supData, error: supErr } = await supabase

@@ -17,12 +17,14 @@ export function useSalesData() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch Products (only those in stock)
+      // 1. Fetch Products (in stock, active, and NOT expired)
+      const today = new Date().toISOString().split('T')[0]; // YYYY-MM-DD
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
         .gt('quantity', 0)
         .eq('is_active', true)
+        .or(`expiration_date.is.null,expiration_date.gte.${today}`)
         .order('name');
       if (prodErr) throw prodErr;
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Plus, Edit2, Trash2, Search, RotateCcw, Archive, Undo2 } from 'lucide-react';
+import { Plus, Edit2, Trash2, Search, RotateCcw, Archive } from 'lucide-react';
 import { useProductsData } from '@/lib/hooks/useProducts';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
@@ -24,14 +24,13 @@ export default function Products() {
   // Filter state
   const [search, setSearch] = useState('');
   const [filterCategory, setFilterCategory] = useState('');
-  const [showArchived, setShowArchived] = useState(false);
   const [filterSupplier, setFilterSupplier] = useState('');
+  const [showArchived, setShowArchived] = useState(false);
 
   // Form state
   const [modalOpen, setModalOpen] = useState(false);
   const [editing, setEditing] = useState<Product | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  
   const [formData, setFormData] = useState({
     name: '', sku: '', category_id: '', supplier_id: '',
     cost_price: '', selling_price: '', quantity: '', min_stock: '5', expiration_date: ''
@@ -48,15 +47,18 @@ export default function Products() {
       if (showArchived && p.is_active) return false;
       if (!showArchived && !p.is_active) return false;
 
-      const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
-                            p.sku.toLowerCase().includes(search.toLowerCase());
+      const matchesSearch =
+        p.name.toLowerCase().includes(search.toLowerCase()) ||
+        p.sku.toLowerCase().includes(search.toLowerCase());
+
       const matchesCategory =
         filterCategory === '' ? true :
         filterCategory === 'uncategorized' ? !p.category_id :
         p.category_id === filterCategory;
-      const matchesSupplier = 
-        filterSupplier === '' ? true : 
-        filterSupplier === 'unassigned' ? !p.supplier_id : 
+
+      const matchesSupplier =
+        filterSupplier === '' ? true :
+        filterSupplier === 'unassigned' ? !p.supplier_id :
         p.supplier_id === filterSupplier;
 
       return matchesSearch && matchesCategory && matchesSupplier;
@@ -66,8 +68,8 @@ export default function Products() {
   const openAdd = () => {
     setEditing(null);
     setFormData({
-      name: '', sku: '', category_id: '', 
-      supplier_id: '', cost_price: '', selling_price: '', 
+      name: '', sku: '', category_id: '',
+      supplier_id: '', cost_price: '', selling_price: '',
       quantity: '0', min_stock: '5', expiration_date: ''
     });
     setModalOpen(true);
@@ -91,17 +93,14 @@ export default function Products() {
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    // 1. Basic string validation
+
     if (!formData.name.trim() || !formData.sku.trim()) {
       return toastError('Name and SKU are required.');
     }
-
-    // 2. Validate empty fields
     if (
-      formData.cost_price === '' || 
-      formData.selling_price === '' || 
-      formData.quantity === '' || 
+      formData.cost_price === '' ||
+      formData.selling_price === '' ||
+      formData.quantity === '' ||
       formData.min_stock === ''
     ) {
       return toastError('All numeric fields are required.');
@@ -112,25 +111,12 @@ export default function Products() {
     const quantityNum = Number(formData.quantity);
     const minStockNum = Number(formData.min_stock);
 
-    // 3. Enforce strict > 0 for prices
-    if (costPriceNum <= 0) {
-      return toastError('Cost Price must be greater than ₱0.');
-    }
-    if (sellingPriceNum <= 0) {
-      return toastError('Selling Price must be greater than ₱0.');
-    }
+    if (costPriceNum <= 0) return toastError('Cost Price must be greater than ₱0.');
+    if (sellingPriceNum <= 0) return toastError('Selling Price must be greater than ₱0.');
+    if (quantityNum < 0) return toastError('Quantity cannot be negative.');
+    if (minStockNum < 1) return toastError('Min Stock Alert must be at least 1.');
 
-    // 4. Quantity and Min Stock can be 0, but not negative
-    if (quantityNum < 1) {
-      return toastError('Quantity cannot be less than 1.');
-    }
-    if (minStockNum < 1) {
-      return toastError('Min Stock Alert must be at least 1.');
-    }
-    
     setSubmitting(true);
-    
-    // Safety net: strip [ARCHIVED] if it somehow exists
     const cleanName = formData.name.replace(' [ARCHIVED]', '').trim();
 
     const payload = {
@@ -152,8 +138,25 @@ export default function Products() {
         if (error) throw error;
         success(showArchived ? 'Product restored and updated.' : 'Product updated.');
       } else {
-        const { error } = await supabase.from('products').insert(payload);
+        const { data: newProd, error } = await supabase
+          .from('products')
+          .insert(payload)
+          .select('id')
+          .single();
         if (error) throw error;
+
+        // Log initial stock as a movement when quantity > 0
+        if (quantityNum > 0 && newProd) {
+          const { data: authData } = await supabase.auth.getUser();
+          await supabase.from('stock_movements').insert({
+            product_id: newProd.id,
+            user_id: authData.user?.id ?? null,
+            type: 'in',
+            quantity: quantityNum,
+            reason: 'Initial stock on product creation',
+          });
+        }
+
         success('Product added.');
       }
       setModalOpen(false);
@@ -166,7 +169,6 @@ export default function Products() {
   };
 
   const handleRestore = (product: Product) => {
-    // Just pop open the form. The `handleSave` will set is_active to true.
     openEdit(product);
   };
 
@@ -178,14 +180,9 @@ export default function Products() {
         .from('products')
         .update({ is_active: false })
         .eq('id', actionId);
-        
       if (error) throw error;
-      
       success('Product archived.');
-      
-      // Show an Undo toast!
-      info('Archived item hidden from POS. Refresh page to see changes.');
-      
+      info('Archived item hidden from POS.');
       setActionId(null);
       refresh();
     } catch (err) {
@@ -225,7 +222,6 @@ export default function Products() {
     { value: '', label: 'Uncategorized' },
     ...categories.map(c => ({ value: c.id, label: c.name }))
   ];
-  
   const supOptions = [
     { value: '', label: 'Unassigned' },
     ...suppliers.map(s => ({ value: s.id, label: s.name }))
@@ -238,7 +234,6 @@ export default function Products() {
           <h2 className="text-lg font-semibold text-text-main">Products</h2>
           <p className="text-sm text-text-sub">Manage your store's inventory catalog.</p>
         </div>
-        
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1 bg-card border border-border p-1 rounded-lg">
             <button
@@ -258,7 +253,6 @@ export default function Products() {
               <Archive className="w-3 h-3" /> Archived
             </button>
           </div>
-
           {isAdmin && !showArchived && (
             <Button onClick={openAdd} leftIcon={<Plus className="w-4 h-4" />}>
               Add Product
@@ -271,10 +265,10 @@ export default function Products() {
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="flex-1">
-          <Input 
-            placeholder="Search by name or SKU..." 
-            value={search} 
-            onChange={(e) => setSearch(e.target.value)} 
+          <Input
+            placeholder="Search by name or SKU..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
             leftIcon={<Search className="w-4 h-4" />}
           />
         </div>
@@ -290,7 +284,7 @@ export default function Products() {
           />
         </div>
         <div className="sm:w-56">
-          <Select 
+          <Select
             value={filterSupplier}
             onChange={(e) => setFilterSupplier(e.target.value)}
             options={[
@@ -306,12 +300,12 @@ export default function Products() {
         {loading ? (
           <div className="p-10 flex justify-center"><Spinner /></div>
         ) : filteredProducts.length === 0 ? (
-          <EmptyState 
-            title={search ? "No matching products" : showArchived ? "No archived products" : "No products yet"}
+          <EmptyState
+            title={search ? 'No matching products' : showArchived ? 'No archived products' : 'No products yet'}
             description={
-              search ? "Try a different search term." : 
-              showArchived ? "Archived products will appear here." : 
-              "Add your first product to start tracking inventory."
+              search ? 'Try a different search term.' :
+              showArchived ? 'Archived products will appear here.' :
+              'Add your first product to start tracking inventory.'
             }
             action={isAdmin && !search && !showArchived ? <Button onClick={openAdd} variant="secondary" size="sm">Add Product</Button> : undefined}
           />
@@ -327,10 +321,14 @@ export default function Products() {
             </THead>
             <TBody>
               {filteredProducts.map((p) => {
-                const isLowStock = p.quantity <= p.min_stock && p.quantity > 0;
+                const isOutOfStock = p.quantity === 0;
+                const isLowStock = p.quantity > 0 && p.quantity <= p.min_stock;
                 const catName = categories.find(c => c.id === p.category_id)?.name || '—';
                 const supName = suppliers.find(s => s.id === p.supplier_id)?.name || 'Unassigned';
-                
+                const isExpired =
+                  p.expiration_date != null &&
+                  new Date(p.expiration_date) < new Date(new Date().toDateString());
+
                 return (
                   <TR key={p.id} className={showArchived ? 'opacity-70' : ''}>
                     <TD>
@@ -341,19 +339,32 @@ export default function Products() {
                     <TD className="text-text-sub font-mono text-xs">{p.sku}</TD>
                     <TD align="right">{formatPeso(p.selling_price)}</TD>
                     <TD align="right">
-                      <Badge tone={isLowStock ? 'warning' : 'neutral'}>
-                        {p.quantity}
-                      </Badge>
+                      {isOutOfStock ? (
+                        <Badge tone="danger">0 · NO STOCK</Badge>
+                      ) : (
+                        <Badge tone={isLowStock ? 'warning' : 'neutral'}>
+                          {p.quantity}{isLowStock ? ' · LOW' : ''}
+                        </Badge>
+                      )}
                     </TD>
-                    {!showArchived && <TD className="text-xs text-text-sub">{formatDate(p.expiration_date)}</TD>}
+                    {!showArchived && (
+                      <TD className="text-xs">
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className={isExpired ? 'text-red-400 font-medium' : 'text-text-sub'}>
+                            {formatDate(p.expiration_date)}
+                          </span>
+                          {isExpired && <Badge tone="danger">EXPIRED</Badge>}
+                        </span>
+                      </TD>
+                    )}
                     {isAdmin && (
                       <TD align="right">
                         <div className="flex items-center justify-end gap-2">
                           {showArchived ? (
                             <>
-                              <Button 
-                                variant="secondary" 
-                                size="sm" 
+                              <Button
+                                variant="secondary"
+                                size="sm"
                                 onClick={() => handleRestore(p)}
                                 leftIcon={<RotateCcw className="w-3 h-3" />}
                               >
@@ -402,19 +413,15 @@ export default function Products() {
           </div>
           <Input label="SKU (Barcode/Code)" value={formData.sku} onChange={(e) => setFormData({...formData, sku: e.target.value})} placeholder="e.g. BEV-COKE-1500" required />
           <Input label="Expiration Date (optional)" type="date" value={formData.expiration_date} onChange={(e) => setFormData({...formData, expiration_date: e.target.value})} />
-          
           <Select label="Category" value={formData.category_id} onChange={(e) => setFormData({...formData, category_id: e.target.value})} options={catOptions} />
           <Select label="Supplier" value={formData.supplier_id} onChange={(e) => setFormData({...formData, supplier_id: e.target.value})} options={supOptions} />
-
           <Input label="Cost Price (₱)" type="number" step="0.01" min="0" value={formData.cost_price} onChange={(e) => setFormData({...formData, cost_price: e.target.value})} required />
           <Input label="Selling Price (₱)" type="number" step="0.01" min="0" value={formData.selling_price} onChange={(e) => setFormData({...formData, selling_price: e.target.value})} required />
-
           <Input label="Initial Quantity" type="number" min="0" value={formData.quantity} onChange={(e) => setFormData({...formData, quantity: e.target.value})} required />
           <Input label="Min Stock Alert" type="number" min="0" value={formData.min_stock} onChange={(e) => setFormData({...formData, min_stock: e.target.value})} required hint="Alert when stock falls below this" />
         </form>
       </Modal>
 
-      {/* Confirm Dialog */}
       <ConfirmDialog
         open={!!actionId}
         title={actionType === 'delete' ? "Permanently Delete Product" : "Archive Product"}

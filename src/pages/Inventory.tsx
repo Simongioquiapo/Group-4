@@ -1,9 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowDownToLine, ArrowUpFromLine, History, Search } from 'lucide-react';
 import { useInventoryData } from '@/lib/hooks/useInventory';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { supabase } from '@/lib/supabase';
+import type { Product } from '@/types/database';
 import { formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
@@ -33,6 +34,37 @@ export default function Inventory() {
   });
   const [submitting, setSubmitting] = useState(false);
 
+  // Separate list for Stock-Out (includes expired items)
+  const [allActiveProducts, setAllActiveProducts] = useState<Product[]>([]);
+
+  useEffect(() => {
+    const fetchAllActive = async () => {
+      const { data } = await supabase
+        .from('products')
+        .select('*')
+        .eq('is_active', true)
+        .order('name');
+      if (data) setAllActiveProducts(data as Product[]);
+    };
+    fetchAllActive();
+  }, [movements]);
+
+  // Options for Stock-In: non-expired active (from useInventoryData)
+  const stockInOptions = products
+    .filter(p => !p.name.includes('[ARCHIVED]'))
+    .map(p => ({
+      value: p.id,
+      label: `${p.name} (Stock: ${p.quantity})`
+    }));
+
+  // Options for Stock-Out: all active (including expired, for disposal)
+  const stockOutOptions = allActiveProducts
+    .filter(p => !p.name.includes('[ARCHIVED]'))
+    .map(p => ({
+      value: p.id,
+      label: `${p.name} (Stock: ${p.quantity})`
+    }));
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.product_id || !formData.quantity) {
@@ -46,7 +78,9 @@ export default function Inventory() {
     const qty = Number(formData.quantity);
     if (qty <= 0) return toastError('Quantity must be greater than 0.');
 
-    const product = products.find(p => p.id === formData.product_id);
+    // Look up the product in the right list
+    const productSource = activeTab === 'in' ? products : allActiveProducts;
+    const product = productSource.find(p => p.id === formData.product_id);
     if (!product) {
       return toastError('Product not found. Please refresh the page.');
     }
@@ -90,13 +124,6 @@ export default function Inventory() {
       setSubmitting(false);
     }
   };
-
-  const productOptions = products
-    .filter(p => !p.name.includes('[ARCHIVED]'))
-    .map(p => ({
-      value: p.id,
-      label: `${p.name} (Stock: ${p.quantity})`
-    }));
 
   const filteredMovements = movements.filter(m => {
     const matchesSearch =
@@ -234,7 +261,7 @@ export default function Inventory() {
                 label="Select Product"
                 value={formData.product_id}
                 onChange={(e) => setFormData({...formData, product_id: e.target.value})}
-                options={productOptions}
+                options={activeTab === 'in' ? stockInOptions : stockOutOptions}
                 placeholder="Select product..."
                 required
               />

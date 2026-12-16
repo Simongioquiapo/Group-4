@@ -16,11 +16,14 @@ export function useInventoryData() {
     setLoading(true);
     setError(null);
     try {
-      // 1. Fetch ACTIVE Products only (exclude archived)
+      const today = new Date().toISOString().split('T')[0];
+
+      // 1. Fetch ACTIVE, NON-EXPIRED products (for Stock-In)
       const { data: prodData, error: prodErr } = await supabase
         .from('products')
         .select('*')
-        .eq('is_active', true) // Only active items can be stocked in/out
+        .eq('is_active', true)
+        .or(`expiration_date.is.null,expiration_date.gte.${today}`)
         .order('name');
       if (prodErr) throw prodErr;
 

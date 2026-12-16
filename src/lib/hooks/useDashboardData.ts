@@ -85,6 +85,8 @@ export function useDashboardData() {
   const [data, setData] = useState<DashboardData>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -97,19 +99,26 @@ export function useDashboardData() {
         .eq('is_active', true); // Only count active items in KPIs
       if (prodErr) throw prodErr;
 
+      // Filter: count value only for non-expired products
+      const isExpired = (p: { expiration_date: string | null }) => {
+        if (!p.expiration_date) return false;
+        const exp = new Date(p.expiration_date);
+        exp.setHours(0, 0, 0, 0);
+        return exp < today;
+      };
+
       const productRows = (products ?? []) as Pick<
         Product,
         'id' | 'name' | 'quantity' | 'min_stock' | 'cost_price' | 'expiration_date'
       >[];
 
       const totalProducts = productRows.length;
-      const inventoryValue = productRows.reduce(
-        (sum, p) => sum + Number(p.cost_price ?? 0) * Number(p.quantity ?? 0),
-        0
-      );
+      const inventoryValue = productRows
+        .filter(p => !isExpired(p))
+        .reduce((sum, p) => sum + Number(p.cost_price ?? 0) * Number(p.quantity ?? 0), 0);
 
       const lowStockRows = productRows.filter(
-        (p) => Number(p.quantity) <= Number(p.min_stock)
+        (p) => !isExpired(p) && Number(p.quantity) <= Number(p.min_stock)
       );
       const lowStock = lowStockRows
         .slice(0, 5)
@@ -121,8 +130,6 @@ export function useDashboardData() {
         }));
 
       // Expiry buckets
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
       const nearExpiry: NearExpiryProduct[] = [];
       let expiredCount = 0;
       let nearExpiryCount = 0;
