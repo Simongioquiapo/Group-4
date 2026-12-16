@@ -6,7 +6,7 @@ A web-based inventory and stock monitoring system for sari-sari stores.
 
 ---
 
-## 📖 About the System
+## About the System
 
 SariStock helps sari-sari store owners track inventory, record sales, monitor expiration dates, manage suppliers, and generate reports — all from a browser. It is designed to be simple enough for a small store, yet powerful enough to enforce proper role-based access (Admin vs Employee) and keep a reliable audit trail.
 
@@ -49,7 +49,7 @@ SariStock helps sari-sari store owners track inventory, record sales, monitor ex
 
 ---
 
-## 🛠 Tech Stack
+## Tech Stack
 
 - **Frontend:** React 18 + TypeScript
 - **Build tool:** Vite
@@ -61,7 +61,7 @@ SariStock helps sari-sari store owners track inventory, record sales, monitor ex
 
 ---
 
-## 🚀 Using the Live App
+## Using the Live App
 
 **URL:** https://group-4-saristock.vercel.app
 
@@ -86,7 +86,7 @@ SariStock helps sari-sari store owners track inventory, record sales, monitor ex
 
 ---
 
-## 💻 Running Locally
+## Running Locally
 
 ### Prerequisites
 
@@ -176,7 +176,7 @@ WHERE id = (SELECT id FROM auth.users WHERE email = 'you@example.com');
 
 ---
 
-## 📁 Project Structure
+## Project Structure
 
 ```
 final-project/
@@ -232,7 +232,7 @@ final-project/
 
 ---
 
-## 🔐 Security Notes
+## Security Notes
 
 - **Row Level Security** is enabled on every table. Access is enforced both in the UI and at the database level.
 - The **publishable key** (`VITE_SUPABASE_PUBLISHABLE_KEY`) is safe to expose in the frontend — it is protected by RLS.
@@ -245,13 +245,13 @@ final-project/
 
 ---
 
-## 🧪 Test Accounts
+## Test Accounts
 
 Contact the project owner for admin credentials. Employees must create their own accounts via `/register`.
 
 ---
 
-## 📝 Known Limitations
+## Known Limitations
 
 - Users with sales history cannot be hard-deleted (protected by foreign key constraints — archive/inactivate instead).
 - "Delete" of an expired product archives it (`is_active = false`) to preserve historical reports.
@@ -260,7 +260,7 @@ Contact the project owner for admin credentials. Employees must create their own
 
 ---
 
-## 👥 Project Team
+## Project Team
 
 - **Group 4** — SariStock
 - Course: BSIT 3
@@ -268,7 +268,7 @@ Contact the project owner for admin credentials. Employees must create their own
 
 ---
 
-## 📜 License
+## License
 
 Academic project — not for commercial redistribution.
 ```
