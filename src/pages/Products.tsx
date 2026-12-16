@@ -50,7 +50,10 @@ export default function Products() {
 
       const matchesSearch = p.name.toLowerCase().includes(search.toLowerCase()) || 
                             p.sku.toLowerCase().includes(search.toLowerCase());
-      const matchesCategory = filterCategory ? p.category_id === filterCategory : true;
+      const matchesCategory =
+        filterCategory === '' ? true :
+        filterCategory === 'uncategorized' ? !p.category_id :
+        p.category_id === filterCategory;
       const matchesSupplier = 
         filterSupplier === '' ? true : 
         filterSupplier === 'unassigned' ? !p.supplier_id : 
@@ -276,11 +279,12 @@ export default function Products() {
           />
         </div>
         <div className="sm:w-56">
-          <Select 
+          <Select
             value={filterCategory}
             onChange={(e) => setFilterCategory(e.target.value)}
             options={[
               { value: '', label: 'All Categories' },
+              { value: 'uncategorized', label: 'Uncategorized' },
               ...categories.map(c => ({ value: c.id, label: c.name }))
             ]}
           />
