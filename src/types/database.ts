@@ -64,10 +64,11 @@ export interface SaleItem {
 
 export interface Purchase {
   id: string;
-  supplier_id: string | null;
   user_id: string;
+  supplier_id: string | null;
   total_cost: number;
   purchase_date: string;
+  reference_no: string | null;
   created_at: string;
 }
 

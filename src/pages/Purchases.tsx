@@ -28,13 +28,11 @@ export default function Purchases() {
   const [modalOpen, setModalOpen] = useState(false);
   const [supplierId, setSupplierId] = useState('');
   const [purchaseDate, setPurchaseDate] = useState(new Date().toISOString().split('T')[0]);
+  const [referenceNo, setReferenceNo] = useState('');
   const [lines, setLines] = useState<PurchaseLine[]>([]);
-  
-  // Line form state
   const [selectedProduct, setSelectedProduct] = useState('');
   const [lineQty, setLineQty] = useState('');
   const [lineCost, setLineCost] = useState('');
-  
   const [submitting, setSubmitting] = useState(false);
 
   // View Details State
@@ -46,19 +44,19 @@ export default function Purchases() {
   const [filterDateFrom, setFilterDateFrom] = useState('');
   const [filterDateTo, setFilterDateTo] = useState('');
 
-  // Derived
   const totalCost = lines.reduce((sum, l) => sum + (l.quantity * l.unitCost), 0);
-  
   const availableProducts = products.filter(p => !lines.some(l => l.productId === p.id));
 
   const filteredPurchases = useMemo(() => {
     return purchases.filter(p => {
       const shortId = p.id.slice(0, 8).toLowerCase();
       const supplierName = p.suppliers?.name?.toLowerCase() ?? '';
-      const matchesSearch = 
+      const refNo = (p.reference_no ?? '').toLowerCase();
+      const matchesSearch =
         search.trim() === '' ||
         shortId.includes(search.toLowerCase()) ||
-        supplierName.includes(search.toLowerCase());
+        supplierName.includes(search.toLowerCase()) ||
+        refNo.includes(search.toLowerCase());
 
       const matchesSupplier = filterSupplier ? p.supplier_id === filterSupplier : true;
 
@@ -73,7 +71,7 @@ export default function Purchases() {
   const addLine = (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedProduct || !lineQty || !lineCost) return toastError('Fill all fields.');
-    
+
     const qty = Number(lineQty);
     const cost = Number(lineCost);
     if (qty <= 0 || cost <= 0) return toastError('Quantity and cost must be > 0.');
@@ -100,7 +98,8 @@ export default function Purchases() {
           user_id: user?.id,
           supplier_id: supplierId,
           total_cost: totalCost,
-          purchase_date: purchaseDate
+          purchase_date: purchaseDate,
+          reference_no: referenceNo.trim() || null,
         })
         .select()
         .single();
@@ -115,10 +114,10 @@ export default function Purchases() {
           product_name: prod?.name || 'Unknown',
           quantity: l.quantity,
           unit_cost: l.unitCost,
-          subtotal: l.quantity * l.unitCost
+          subtotal: l.quantity * l.unitCost,
         };
       });
-      
+
       const { error: itemsErr } = await supabase.from('purchase_items').insert(items);
       if (itemsErr) throw itemsErr;
 
@@ -128,14 +127,8 @@ export default function Purchases() {
 
         const newQty = prod.quantity + l.quantity;
         const updateData: Record<string, unknown> = { quantity: newQty };
-        
-        if (l.unitCost !== prod.cost_price) {
-          updateData.cost_price = l.unitCost;
-        }
-
-        if (!prod.supplier_id && supplierId) {
-          updateData.supplier_id = supplierId;
-        }
+        if (l.unitCost !== prod.cost_price) updateData.cost_price = l.unitCost;
+        if (!prod.supplier_id && supplierId) updateData.supplier_id = supplierId;
 
         await supabase.from('products').update(updateData).eq('id', l.productId);
 
@@ -145,7 +138,7 @@ export default function Purchases() {
           type: 'in',
           quantity: l.quantity,
           reason: `Purchase #${purchData.id.slice(0, 8)}`,
-          reference_id: purchData.id
+          reference_id: purchData.id,
         });
       }
 
@@ -153,6 +146,7 @@ export default function Purchases() {
       setModalOpen(false);
       setLines([]);
       setSupplierId('');
+      setReferenceNo('');
       refresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to save purchase.');
@@ -165,7 +159,7 @@ export default function Purchases() {
   const prodOptions = availableProducts.map(p => ({ value: p.id, label: `${p.name} (Stock: ${p.quantity})` }));
   const filterSupOptions = [
     { value: '', label: 'All Suppliers' },
-    ...suppliers.map(s => ({ value: s.id, label: s.name }))
+    ...suppliers.map(s => ({ value: s.id, label: s.name })),
   ];
 
   return (
@@ -187,7 +181,7 @@ export default function Purchases() {
         <div className="flex flex-col lg:flex-row gap-3">
           <div className="flex-1 min-w-[200px]">
             <Input
-              placeholder="Search by purchase ID or supplier..."
+              placeholder="Search by Ref #, DR #, or supplier..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               leftIcon={<Search className="w-4 h-4" />}
@@ -224,11 +218,11 @@ export default function Purchases() {
           <div className="p-10 flex justify-center"><Spinner /></div>
         ) : filteredPurchases.length === 0 ? (
           <EmptyState
-            title={purchases.length === 0 ? "No purchases yet" : "No matching purchases"}
+            title={purchases.length === 0 ? 'No purchases yet' : 'No matching purchases'}
             description={
               purchases.length === 0
-                ? "Record your first supplier purchase to restock inventory."
-                : "Try adjusting your filters."
+                ? 'Record your first supplier purchase to restock inventory.'
+                : 'Try adjusting your filters.'
             }
             action={
               purchases.length === 0
@@ -239,6 +233,8 @@ export default function Purchases() {
         ) : (
           <Table>
             <THead>
+              <TH>Ref #</TH>
+              <TH>Supplier DR #</TH>
               <TH>Date</TH>
               <TH>Supplier</TH>
               <TH align="right">Items</TH>
@@ -248,6 +244,8 @@ export default function Purchases() {
             <TBody>
               {filteredPurchases.map((p) => (
                 <TR key={p.id}>
+                  <TD className="font-mono text-xs text-text-sub">{p.id.slice(0, 8).toUpperCase()}</TD>
+                  <TD className="text-sm font-mono">{p.reference_no || '—'}</TD>
                   <TD className="text-sm">{formatDate(p.purchase_date)}</TD>
                   <TD className="font-medium">{p.suppliers?.name || '—'}</TD>
                   <TD align="right">{p.purchase_items.length}</TD>
@@ -280,7 +278,7 @@ export default function Purchases() {
         }
       >
         <div className="space-y-6">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
               label="Supplier"
               value={supplierId}
@@ -295,6 +293,12 @@ export default function Purchases() {
               value={purchaseDate}
               onChange={(e) => setPurchaseDate(e.target.value)}
               required
+            />
+            <Input
+              label="Supplier DR / Receipt # (optional)"
+              value={referenceNo}
+              onChange={(e) => setReferenceNo(e.target.value)}
+              placeholder="e.g. DR-2026-12345"
             />
           </div>
 
@@ -373,8 +377,16 @@ export default function Purchases() {
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div>
+                <span className="text-text-sub block">System Ref #</span>
+                <span className="font-medium font-mono">{viewing.id.slice(0, 8).toUpperCase()}</span>
+              </div>
+              <div>
+                <span className="text-text-sub block">Supplier DR #</span>
+                <span className="font-medium font-mono">{viewing.reference_no || '—'}</span>
+              </div>
+              <div>
                 <span className="text-text-sub block">Supplier</span>
-                <span className="font-medium">{viewing.suppliers?.name}</span>
+                <span className="font-medium">{viewing.suppliers?.name || '—'}</span>
               </div>
               <div>
                 <span className="text-text-sub block">Date</span>
@@ -389,7 +401,7 @@ export default function Purchases() {
                 <span className="font-medium text-primary">{formatPeso(viewing.total_cost)}</span>
               </div>
             </div>
-            
+
             <div className="border border-border rounded-lg overflow-hidden mt-4">
               <Table>
                 <THead>
