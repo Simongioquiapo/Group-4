@@ -69,20 +69,20 @@ export default function Dashboard() {
           hint="Based on cost price (excludes expired)"
         />
         <KpiCard
-          label="Low-stock items"
-          value={String(data.kpis.lowStockCount)}
+          label="Stock alerts"
+          value={String(data.kpis.lowStockCount + data.kpis.outOfStockCount)}
           icon={AlertTriangle}
           tone={
-            data.kpis.lowStockCount > 0 || data.kpis.outOfStockCount > 0
+            data.kpis.outOfStockCount > 0
+              ? 'danger'
+              : data.kpis.lowStockCount > 0
               ? 'warning'
               : 'default'
           }
           hint={
-            data.kpis.expiredCount > 0
-              ? `${data.kpis.expiredCount} expired · ${data.kpis.outOfStockCount} out of stock`
-              : data.kpis.outOfStockCount > 0
-              ? `${data.kpis.outOfStockCount} out of stock`
-              : undefined
+            data.kpis.lowStockCount + data.kpis.outOfStockCount > 0
+              ? `${data.kpis.lowStockCount} low · ${data.kpis.outOfStockCount} out`
+              : 'All stocked'
           }
         />
       </div>
