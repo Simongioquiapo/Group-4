@@ -38,6 +38,21 @@ export default function Expiration() {
     if (!archiveId) return;
     setArchiving(true);
     try {
+      const product = products.find(p => p.id === archiveId);
+      if (!product) return;
+
+      if (product.quantity > 0) {
+        const { data: authData } = await supabase.auth.getUser();
+        const { error: movErr } = await supabase.from('stock_movements').insert({
+          product_id: archiveId,
+          user_id: authData.user?.id ?? null,
+          type: 'out',
+          quantity: -product.quantity,
+          reason: 'Expired item archived / disposed',
+        });
+        if (movErr) throw movErr;
+      }
+
       const { error: updateErr } = await supabase
         .from('products')
         .update({ is_active: false, quantity: 0 })
@@ -45,7 +60,7 @@ export default function Expiration() {
 
       if (updateErr) throw updateErr;
 
-      success('Expired product archived and stock set to 0.');
+      success('Expired product archived and disposed stock logged.');
       setArchiveId(null);
       refresh();
     } catch (err) {

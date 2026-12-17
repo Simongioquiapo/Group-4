@@ -176,12 +176,43 @@ export default function Products() {
     if (!actionId) return;
     setProcessing(true);
     try {
+      const product = products.find(p => p.id === actionId);
+      if (!product) return;
+
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
+      const isExpired =
+        product.expiration_date != null &&
+        new Date(product.expiration_date) < today;
+
+      // If archived from Products page:
+      // - Non-expired product: keep quantity & do NOT log movement (just hide from catalog)
+      // - Expired product: zero quantity & log disposal movement
+      const updatePayload: Record<string, unknown> = { is_active: false };
+
+      if (isExpired) {
+        if (product.quantity > 0) {
+          const { data: authData } = await supabase.auth.getUser();
+          const { error: movErr } = await supabase.from('stock_movements').insert({
+            product_id: actionId,
+            user_id: authData.user?.id ?? null,
+            type: 'out',
+            quantity: -product.quantity,
+            reason: 'Expired item archived / disposed',
+          });
+          if (movErr) throw movErr;
+        }
+        updatePayload.quantity = 0;
+      }
+
       const { error } = await supabase
         .from('products')
-        .update({ is_active: false, quantity: 0 })
+        .update(updatePayload)
         .eq('id', actionId);
+
       if (error) throw error;
-      success('Product archived and stock set to 0.');
+
+      success(isExpired ? 'Expired product archived and disposed.' : 'Product archived.');
       info('Archived item hidden from POS and inventory.');
       setActionId(null);
       refresh();
