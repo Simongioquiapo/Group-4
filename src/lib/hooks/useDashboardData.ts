@@ -7,6 +7,7 @@ export interface DashboardKpis {
   todaySales: number;
   inventoryValue: number;
   lowStockCount: number;
+  outOfStockCount: number;
   nearExpiryCount: number;
   expiredCount: number;
 }
@@ -52,6 +53,7 @@ const EMPTY: DashboardData = {
     todaySales: 0,
     inventoryValue: 0,
     lowStockCount: 0,
+    outOfStockCount: 0,
     nearExpiryCount: 0,
     expiredCount: 0,
   },
@@ -117,9 +119,18 @@ export function useDashboardData() {
         .filter(p => !isExpired(p))
         .reduce((sum, p) => sum + Number(p.cost_price ?? 0) * Number(p.quantity ?? 0), 0);
 
+      // Low Stock: has stock but is at/below min_stock (excludes 0 stock)
+      // Out of Stock: quantity === 0 — tracked separately so it doesn't stay "low stock"
       const lowStockRows = productRows.filter(
-        (p) => !isExpired(p) && Number(p.quantity) <= Number(p.min_stock)
+        (p) =>
+          Number(p.quantity) > 0 &&
+          Number(p.quantity) <= Number(p.min_stock)
       );
+
+      const outOfStockRows = productRows.filter(
+        (p) => Number(p.quantity) === 0
+      );
+
       const lowStock = lowStockRows
         .slice(0, 5)
         .map((p) => ({
@@ -214,6 +225,7 @@ export function useDashboardData() {
           todaySales,
           inventoryValue,
           lowStockCount: lowStockRows.length,
+          outOfStockCount: outOfStockRows.length,
           nearExpiryCount,
           expiredCount,
         },

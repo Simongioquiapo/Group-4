@@ -73,6 +73,11 @@ export default function Dashboard() {
           value={String(data.kpis.lowStockCount)}
           icon={AlertTriangle}
           tone={data.kpis.lowStockCount > 0 ? 'warning' : 'default'}
+          hint={
+            data.kpis.outOfStockCount > 0
+              ? `${data.kpis.outOfStockCount} out of stock`
+              : undefined
+          }
         />
       </div>
 
@@ -101,7 +106,7 @@ export default function Dashboard() {
       </div>
 
       {/* Alerts */}
-      <AlertsPanel lowStock={data.lowStock} nearExpiry={data.nearExpiry} />
+      <AlertsPanel lowStock={data.lowStock} nearExpiry={data.nearExpiry} outOfStockCount={data.kpis.outOfStockCount} />
     </div>
   );
 }
