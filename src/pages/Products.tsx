@@ -178,11 +178,11 @@ export default function Products() {
     try {
       const { error } = await supabase
         .from('products')
-        .update({ is_active: false })
+        .update({ is_active: false, quantity: 0 })
         .eq('id', actionId);
       if (error) throw error;
-      success('Product archived.');
-      info('Archived item hidden from POS.');
+      success('Product archived and stock set to 0.');
+      info('Archived item hidden from POS and inventory.');
       setActionId(null);
       refresh();
     } catch (err) {

@@ -38,15 +38,14 @@ export default function Expiration() {
     if (!archiveId) return;
     setArchiving(true);
     try {
-      // Soft delete via is_active flag
       const { error: updateErr } = await supabase
         .from('products')
-        .update({ is_active: false }) 
+        .update({ is_active: false, quantity: 0 })
         .eq('id', archiveId);
-        
+
       if (updateErr) throw updateErr;
-      
-      success('Expired product archived. You can restore it from the Products page.');
+
+      success('Expired product archived and stock set to 0.');
       setArchiveId(null);
       refresh();
     } catch (err) {
