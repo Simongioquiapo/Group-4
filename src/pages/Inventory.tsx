@@ -58,12 +58,32 @@ export default function Inventory() {
     }));
 
   // Options for Stock-Out: all active (including expired, for disposal)
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const isExpiredProduct = (expiration_date: string | null) => {
+    if (!expiration_date) return false;
+    const exp = new Date(expiration_date);
+    exp.setHours(0, 0, 0, 0);
+    return exp < todayStart;
+  };
+
   const stockOutOptions = allActiveProducts
     .filter(p => !p.name.includes('[ARCHIVED]'))
-    .map(p => ({
-      value: p.id,
-      label: `${p.name} (Stock: ${p.quantity})`
-    }));
+    .sort((a, b) => {
+      const aExp = isExpiredProduct(a.expiration_date);
+      const bExp = isExpiredProduct(b.expiration_date);
+      if (aExp && !bExp) return -1;
+      if (!aExp && bExp) return 1;
+      return 0;
+    })
+    .map(p => {
+      const expired = isExpiredProduct(p.expiration_date);
+      return {
+        value: p.id,
+        label: `${p.name}${expired ? ' [EXPIRED]' : ''} (Stock: ${p.quantity})`,
+      };
+    });
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
