@@ -66,15 +66,21 @@ export default function Dashboard() {
           label="Inventory value"
           value={formatPeso(data.kpis.inventoryValue)}
           icon={Wallet}
-          hint="Based on cost price"
+          hint="Based on cost price (excludes expired)"
         />
         <KpiCard
           label="Low-stock items"
           value={String(data.kpis.lowStockCount)}
           icon={AlertTriangle}
-          tone={data.kpis.lowStockCount > 0 ? 'warning' : 'default'}
+          tone={
+            data.kpis.lowStockCount > 0 || data.kpis.outOfStockCount > 0
+              ? 'warning'
+              : 'default'
+          }
           hint={
-            data.kpis.outOfStockCount > 0
+            data.kpis.expiredCount > 0
+              ? `${data.kpis.expiredCount} expired · ${data.kpis.outOfStockCount} out of stock`
+              : data.kpis.outOfStockCount > 0
               ? `${data.kpis.outOfStockCount} out of stock`
               : undefined
           }
@@ -95,18 +101,20 @@ export default function Dashboard() {
           </Card>
         </div>
         <Card>
-          <CardHeader
-            title="Recent transactions"
-            subtitle="Latest 5 sales"
-          />
+          <CardHeader title="Recent transactions" subtitle="Latest 5 sales" />
           <CardBody>
             <RecentTransactions sales={data.recentSales} />
           </CardBody>
         </Card>
       </div>
 
-      {/* Alerts */}
-      <AlertsPanel lowStock={data.lowStock} nearExpiry={data.nearExpiry} outOfStockCount={data.kpis.outOfStockCount} />
+      {/* Alerts (merged: Stock Alerts + Expiry Alerts) */}
+      <AlertsPanel
+        lowStock={data.lowStock}
+        nearExpiry={data.nearExpiry}
+        expired={data.expired}
+        outOfStock={data.outOfStock}
+      />
     </div>
   );
 }

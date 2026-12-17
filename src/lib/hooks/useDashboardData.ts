@@ -13,8 +13,8 @@ export interface DashboardKpis {
 }
 
 export interface SalesPoint {
-  date: string;      // yyyy-mm-dd
-  label: string;     // "Mon 9" etc
+  date: string;
+  label: string;
   total: number;
 }
 
@@ -32,6 +32,12 @@ export interface LowStockProduct {
   min_stock: number;
 }
 
+export interface OutOfStockProduct {
+  id: string;
+  name: string;
+  min_stock: number;
+}
+
 export interface NearExpiryProduct {
   id: string;
   name: string;
@@ -39,12 +45,21 @@ export interface NearExpiryProduct {
   days_left: number;
 }
 
+export interface ExpiredProduct {
+  id: string;
+  name: string;
+  expiration_date: string;
+  days_overdue: number;
+}
+
 interface DashboardData {
   kpis: DashboardKpis;
   sales7d: SalesPoint[];
   recentSales: RecentSale[];
   lowStock: LowStockProduct[];
+  outOfStock: OutOfStockProduct[];
   nearExpiry: NearExpiryProduct[];
+  expired: ExpiredProduct[];
 }
 
 const EMPTY: DashboardData = {
@@ -60,7 +75,9 @@ const EMPTY: DashboardData = {
   sales7d: [],
   recentSales: [],
   lowStock: [],
+  outOfStock: [],
   nearExpiry: [],
+  expired: [],
 };
 
 function startOfTodayISO(): string {
@@ -87,27 +104,17 @@ export function useDashboardData() {
   const [data, setData] = useState<DashboardData>(EMPTY);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
 
   const refresh = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      // ------- Products (for product count, low-stock, expiry) -------
+      // 1. Fetch active products
       const { data: products, error: prodErr } = await supabase
         .from('products')
         .select('id, name, quantity, min_stock, cost_price, selling_price, expiration_date')
-        .eq('is_active', true); // Only count active items in KPIs
+        .eq('is_active', true);
       if (prodErr) throw prodErr;
-
-      // Filter: count value only for non-expired products
-      const isExpired = (p: { expiration_date: string | null }) => {
-        if (!p.expiration_date) return false;
-        const exp = new Date(p.expiration_date);
-        exp.setHours(0, 0, 0, 0);
-        return exp < today;
-      };
 
       const productRows = (products ?? []) as Pick<
         Product,
@@ -115,32 +122,12 @@ export function useDashboardData() {
       >[];
 
       const totalProducts = productRows.length;
-      const inventoryValue = productRows
-        .filter(p => !isExpired(p))
-        .reduce((sum, p) => sum + Number(p.cost_price ?? 0) * Number(p.quantity ?? 0), 0);
 
-      // Low Stock: has stock but is at/below min_stock (excludes 0 stock)
-      // Out of Stock: quantity === 0 — tracked separately so it doesn't stay "low stock"
-      const lowStockRows = productRows.filter(
-        (p) =>
-          Number(p.quantity) > 0 &&
-          Number(p.quantity) <= Number(p.min_stock)
-      );
+      // 2. Expiry classification first (used for inventory value exclusion)
+      const today = new Date();
+      today.setHours(0, 0, 0, 0);
 
-      const outOfStockRows = productRows.filter(
-        (p) => Number(p.quantity) === 0
-      );
-
-      const lowStock = lowStockRows
-        .slice(0, 5)
-        .map((p) => ({
-          id: p.id,
-          name: p.name,
-          quantity: Number(p.quantity),
-          min_stock: Number(p.min_stock),
-        }));
-
-      // Expiry buckets
+      const expired: ExpiredProduct[] = [];
       const nearExpiry: NearExpiryProduct[] = [];
       let expiredCount = 0;
       let nearExpiryCount = 0;
@@ -150,9 +137,16 @@ export function useDashboardData() {
         const exp = new Date(p.expiration_date);
         exp.setHours(0, 0, 0, 0);
         const daysLeft = Math.round((exp.getTime() - today.getTime()) / 86_400_000);
+
         if (daysLeft < 0) {
           expiredCount += 1;
-        } else if (daysLeft <= 7) {
+          expired.push({
+            id: p.id,
+            name: p.name,
+            expiration_date: p.expiration_date,
+            days_overdue: Math.abs(daysLeft),
+          });
+        } else if (daysLeft <= 30) {
           nearExpiryCount += 1;
           nearExpiry.push({
             id: p.id,
@@ -162,9 +156,47 @@ export function useDashboardData() {
           });
         }
       }
+      expired.sort((a, b) => b.days_overdue - a.days_overdue);
       nearExpiry.sort((a, b) => a.days_left - b.days_left);
 
-      // ------- Today's sales -------
+      // 3. Inventory value — exclude expired stock
+      const inventoryValue = productRows
+        .filter((p) => {
+          if (!p.expiration_date) return true;
+          const exp = new Date(p.expiration_date);
+          exp.setHours(0, 0, 0, 0);
+          return exp >= today;
+        })
+        .reduce((sum, p) => sum + Number(p.cost_price ?? 0) * Number(p.quantity ?? 0), 0);
+
+      // 4. Low stock (has stock, at/below min) vs out of stock (0)
+      const lowStockRows = productRows.filter(
+        (p) =>
+          Number(p.quantity) > 0 &&
+          Number(p.quantity) <= Number(p.min_stock)
+      );
+      const lowStock = lowStockRows
+        .slice(0, 5)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          quantity: Number(p.quantity),
+          min_stock: Number(p.min_stock),
+        }));
+
+      const outOfStockRows = productRows.filter(
+        (p) => Number(p.quantity) === 0
+      );
+
+      const outOfStock: OutOfStockProduct[] = outOfStockRows
+        .slice(0, 5)
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          min_stock: Number(p.min_stock),
+        }));
+
+      // 5. Today's sales
       const { data: todaySalesRows, error: todayErr } = await supabase
         .from('sales')
         .select('total_amount')
@@ -175,7 +207,7 @@ export function useDashboardData() {
         0
       );
 
-      // ------- Last 7 days sales -------
+      // 6. Last 7 days sales
       const sevenDaysAgo = new Date();
       sevenDaysAgo.setHours(0, 0, 0, 0);
       sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 6);
@@ -186,7 +218,6 @@ export function useDashboardData() {
         .gte('created_at', sevenDaysAgo.toISOString());
       if (last7Err) throw last7Err;
 
-      // Build a map of ymd -> total
       const totalsByDay = new Map<string, number>();
       for (const s of last7Rows ?? []) {
         const key = ymd(new Date(s.created_at));
@@ -204,7 +235,7 @@ export function useDashboardData() {
         });
       }
 
-      // ------- Recent sales (last 5) -------
+      // 7. Recent sales (last 5)
       const { data: recentRows, error: recentErr } = await supabase
         .from('sales')
         .select('id, created_at, total_amount, sale_items(id)')
@@ -232,7 +263,9 @@ export function useDashboardData() {
         sales7d,
         recentSales,
         lowStock,
+        outOfStock,
         nearExpiry: nearExpiry.slice(0, 5),
+        expired: expired.slice(0, 5),
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Failed to load dashboard.';
