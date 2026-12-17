@@ -128,7 +128,7 @@ export default function Purchases() {
         const newQty = prod.quantity + l.quantity;
         const updateData: Record<string, unknown> = { quantity: newQty };
         if (l.unitCost !== prod.cost_price) updateData.cost_price = l.unitCost;
-        if (!prod.supplier_id && supplierId) updateData.supplier_id = supplierId;
+        if (supplierId) updateData.supplier_id = supplierId;
 
         await supabase.from('products').update(updateData).eq('id', l.productId);
 
@@ -308,9 +308,15 @@ export default function Purchases() {
                 label="Product"
                 value={selectedProduct}
                 onChange={(e) => {
-                  setSelectedProduct(e.target.value);
-                  const p = products.find(prod => prod.id === e.target.value);
-                  if (p) setLineCost(String(p.cost_price));
+                  const prodId = e.target.value;
+                  setSelectedProduct(prodId);
+                  const p = products.find(prod => prod.id === prodId);
+                  if (p) {
+                    setLineCost(String(p.cost_price));
+                    if (p.supplier_id) {
+                      setSupplierId(p.supplier_id);
+                    }
+                  }
                 }}
                 options={prodOptions}
                 placeholder="Select product"
