@@ -325,9 +325,21 @@ export default function Products() {
                 const isLowStock = p.quantity > 0 && p.quantity <= p.min_stock;
                 const catName = categories.find(c => c.id === p.category_id)?.name || '—';
                 const supName = suppliers.find(s => s.id === p.supplier_id)?.name || 'Unassigned';
-                const isExpired =
-                  p.expiration_date != null &&
-                  new Date(p.expiration_date) < new Date(new Date().toDateString());
+                
+                const expiryState: 'expired' | 'near' | 'healthy' | 'none' = (() => {
+                  if (!p.expiration_date) return 'none';
+                  const exp = new Date(p.expiration_date);
+                  exp.setHours(0, 0, 0, 0);
+                  const today = new Date();
+                  today.setHours(0, 0, 0, 0);
+                  const daysLeft = Math.round((exp.getTime() - today.getTime()) / 86_400_000);
+                  if (daysLeft < 0) return 'expired';
+                  if (daysLeft <= 30) return 'near';
+                  return 'healthy';
+                })();
+
+                const isExpired = expiryState === 'expired';
+                const isNearExpiry = expiryState === 'near';
 
                 return (
                   <TR key={p.id} className={showArchived ? 'opacity-70' : ''}>
@@ -350,10 +362,19 @@ export default function Products() {
                     {!showArchived && (
                       <TD className="text-xs">
                         <span className="inline-flex items-center gap-1.5">
-                          <span className={isExpired ? 'text-red-400 font-medium' : 'text-text-sub'}>
+                          <span
+                            className={
+                              isExpired
+                                ? 'text-red-400 font-medium'
+                                : isNearExpiry
+                                ? 'text-amber-400 font-medium'
+                                : 'text-text-sub'
+                            }
+                          >
                             {formatDate(p.expiration_date)}
                           </span>
                           {isExpired && <Badge tone="danger">EXPIRED</Badge>}
+                          {isNearExpiry && <Badge tone="warning">NEAR EXPIRY</Badge>}
                         </span>
                       </TD>
                     )}
@@ -417,7 +438,7 @@ export default function Products() {
           <Select label="Supplier" value={formData.supplier_id} onChange={(e) => setFormData({...formData, supplier_id: e.target.value})} options={supOptions} />
           <Input label="Cost Price (₱)" type="number" step="0.01" min="0" value={formData.cost_price} onChange={(e) => setFormData({...formData, cost_price: e.target.value})} required />
           <Input label="Selling Price (₱)" type="number" step="0.01" min="0" value={formData.selling_price} onChange={(e) => setFormData({...formData, selling_price: e.target.value})} required />
-          <Input label="Initial Quantity" type="number" min="0" value={formData.quantity} onChange={(e) => setFormData({...formData, quantity: e.target.value})} required />
+          <Input label="Initial Quantity" type="number" min="0" value={formData.quantity} onChange={(e) => setFormData({...formData, quantity: e.target.value})} required disabled={!!editing} className={editing ? 'opacity-60 cursor-not-allowed' : ''} hint={editing ? 'Use Inventory (Stock-In / Stock-Out) or Purchases to adjust stock.' : undefined} />
           <Input label="Min Stock Alert" type="number" min="0" value={formData.min_stock} onChange={(e) => setFormData({...formData, min_stock: e.target.value})} required hint="Alert when stock falls below this" />
         </form>
       </Modal>
