@@ -1,31 +1,46 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { Mail, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { PackageSearch, Mail, ArrowLeft, Loader2, CheckCircle2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useToast } from '@/context/ToastContext';
-import { useAuth } from '@/context/AuthContext';
 
 export default function ForgotPassword() {
   const { success, error } = useToast();
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [sent, setSent] = useState(false);
-  const { signOut } = useAuth();
-  const navigate = useNavigate();
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
+
     if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       error('Please enter a valid email address.');
       return;
     }
+
     setSubmitting(true);
     try {
+      const emailLower = email.trim().toLowerCase();
+
+      // 1. Check if the email exists using a safe SECURITY DEFINER RPC.
+      //    Works for anon users before login, without exposing profiles.
+      const { data: exists, error: rpcErr } = await supabase.rpc('email_exists', {
+        user_email: emailLower,
+      });
+      if (rpcErr) throw rpcErr;
+
+      if (!exists) {
+        error('No account found with that email address.');
+        return;
+      }
+
+      // 2. Email exists — request the password reset link
       const { error: sbError } = await supabase.auth.resetPasswordForEmail(
-        email.trim(),
+        emailLower,
         { redirectTo: `${window.location.origin}/reset-password` }
       );
       if (sbError) throw sbError;
+
       setSent(true);
       success('Password reset link sent.');
     } catch (err) {
@@ -40,11 +55,7 @@ export default function ForgotPassword() {
       <div className="w-full max-w-md">
         <div className="flex flex-col items-center mb-8">
           <div className="w-14 h-14 rounded-2xl bg-card border border-border flex items-center justify-center mb-4">
-            <img
-              src="/image/logo.png"
-              alt="SariStock"
-              className="w-full h-full object-contain p-1.5"
-            />
+            <PackageSearch className="w-7 h-7 text-primary" />
           </div>
           <h1 className="text-2xl font-semibold text-text-main">Reset your password</h1>
           <p className="text-text-sub text-sm mt-1">
@@ -62,15 +73,12 @@ export default function ForgotPassword() {
                 Click it to choose a new password.
               </p>
             </div>
-            <button
-              onClick={async () => {
-                await signOut();
-                navigate('/login', { replace: true });
-              }}
+            <Link
+              to="/login"
               className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             >
               <ArrowLeft className="w-4 h-4" /> Back to sign in
-            </button>
+            </Link>
           </div>
         ) : (
           <form
@@ -104,15 +112,12 @@ export default function ForgotPassword() {
             </button>
 
             <p className="text-center text-sm text-text-sub pt-2">
-              <button
-                onClick={async () => {
-                  await signOut();
-                  navigate('/login', { replace: true });
-                }}
-                className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+              <Link
+                to="/login"
+                className="inline-flex items-center gap-1 text-primary hover:underline"
               >
-                <ArrowLeft className="w-4 h-4" /> Back to sign in
-              </button>
+                <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
+              </Link>
             </p>
           </form>
         )}
