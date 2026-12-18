@@ -5,6 +5,7 @@ export interface Profile {
   full_name: string;
   role: Role;
   email?: string | null;
+  is_primary_admin?: boolean;
   created_at: string;
   updated_at: string;
 }

@@ -40,15 +40,19 @@ export default function Users() {
       return toastError('You cannot change your own role.');
     }
 
+    const target = users.find(u => u.id === userId);
+    if (target?.is_primary_admin) {
+      return toastError('The primary admin account cannot be modified.');
+    }
+
     try {
       const { error } = await supabase
         .from('profiles')
         .update({ role: newRole })
         .eq('id', userId);
-        
       if (error) throw error;
       success('User role updated.');
-      fetchUsers(); // Refresh list
+      fetchUsers();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to update role.');
     }
@@ -74,17 +78,25 @@ export default function Users() {
               <TH>Role</TH>
             </THead>
             <TBody>
-              {users.map(u => (
-                <TR key={u.id}>
-                  <TD>
-                    <div className="font-medium">{u.full_name || 'No Name'}</div>
-                    <div className="text-xs text-text-sub">{u.id === currentUser?.id ? '(You)' : 'User ID: ' + u.id.slice(0, 8)}</div>
-                  </TD>
-                  <TD className="text-sm text-text-sub">{formatDate(u.created_at)}</TD>
-                  <TD>
-                    <div className="flex items-center gap-2">
-                      {u.id === currentUser?.id ? (
-                        <Badge tone="success"><Shield className="w-3 h-3 mr-1" /> {u.role}</Badge>
+              {users.map(u => {
+                const isSelf = u.id === currentUser?.id;
+                const isPrimaryAdmin = u.is_primary_admin === true;
+                const isLocked = isSelf || isPrimaryAdmin;
+
+                return (
+                  <TR key={u.id}>
+                    <TD>
+                      <div className="font-medium">{u.full_name || 'No Name'}</div>
+                      <div className="text-xs text-text-sub">
+                        {isSelf ? '(You)' : isPrimaryAdmin ? 'Primary Admin' : 'User ID: ' + u.id.slice(0, 8)}
+                      </div>
+                    </TD>
+                    <TD className="text-sm text-text-sub">{formatDate(u.created_at)}</TD>
+                    <TD>
+                      {isLocked ? (
+                        <Badge tone="success">
+                          <Shield className="w-3 h-3 mr-1" /> {u.role}
+                        </Badge>
                       ) : (
                         <div className="w-32">
                           <Select
@@ -97,10 +109,10 @@ export default function Users() {
                           />
                         </div>
                       )}
-                    </div>
-                  </TD>
-                </TR>
-              ))}
+                    </TD>
+                  </TR>
+                );
+              })}
             </TBody>
           </Table>
         )}
