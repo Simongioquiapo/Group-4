@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
@@ -12,10 +13,12 @@ import {
   UserCog,
   Settings,
   LogOut,
+  PackageSearch,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useToast } from '@/context/ToastContext';
 import { cn, initials } from '@/lib/utils';
+import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import type { LucideIcon } from 'lucide-react';
 
 interface NavItem {
@@ -49,10 +52,19 @@ export function Sidebar({ open, onClose }: Props) {
   const { success } = useToast();
   const navigate = useNavigate();
 
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+
   const handleSignOut = async () => {
-    await signOut();
-    success('Signed out');
-    navigate('/login', { replace: true });
+    setSigningOut(true);
+    try {
+      await signOut();
+      success('Signed out');
+      setConfirmOpen(false);
+      navigate('/login', { replace: true });
+    } finally {
+      setSigningOut(false);
+    }
   };
 
   return (
@@ -76,11 +88,7 @@ export function Sidebar({ open, onClose }: Props) {
       >
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
           <div className="w-9 h-9 rounded-lg bg-bg border border-border flex items-center justify-center">
-            <img
-              src="/image/logo.png"
-              alt="SariStock Logo"
-              className="w-9 h-9 object-contain rounded-lg"
-            />
+            <PackageSearch className="w-5 h-5 text-primary" />
           </div>
           <div>
             <div className="text-sm font-semibold text-text-main">SariStock</div>
@@ -128,7 +136,7 @@ export function Sidebar({ open, onClose }: Props) {
             </div>
           </div>
           <button
-            onClick={handleSignOut}
+            onClick={() => setConfirmOpen(true)}
             className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-sm text-text-sub hover:text-red-400 hover:bg-red-500/10 transition-colors"
           >
             <LogOut className="w-4 h-4" />
@@ -136,6 +144,19 @@ export function Sidebar({ open, onClose }: Props) {
           </button>
         </div>
       </aside>
+
+      {/* Sign-out confirmation dialog */}
+      <ConfirmDialog
+        open={confirmOpen}
+        title="Sign out"
+        message="Are you sure you want to sign out of SariStock?"
+        confirmLabel="Sign out"
+        cancelLabel="Cancel"
+        danger
+        loading={signingOut}
+        onConfirm={handleSignOut}
+        onCancel={() => setConfirmOpen(false)}
+      />
     </>
   );
 }
