@@ -143,11 +143,15 @@ export default function Expiration() {
                   <TD>{formatDate(p.expiration_date)}</TD>
                   <TD>
                     {p.status === 'expired' ? (
-                      <Badge tone="danger">Expired ({Math.abs(p.days_left)}d ago)</Badge>
-                    ) : p.status === 'near-expiry' ? (
-                      <Badge tone="warning">In {p.days_left} days</Badge>
+                      <Badge tone="danger">
+                        Expired ({Math.abs(p.days_left)}d ago)
+                      </Badge>
+                    ) : p.days_left === 0 ? (
+                      <Badge tone="warning">Expires today</Badge>
                     ) : (
-                      <Badge tone="success">In {p.days_left} days</Badge>
+                      <Badge tone={p.status === 'near-expiry' ? 'warning' : 'success'}>
+                        In {p.days_left} day{p.days_left === 1 ? '' : 's'}
+                      </Badge>
                     )}
                   </TD>
                   <TD align="right">{p.quantity}</TD>
