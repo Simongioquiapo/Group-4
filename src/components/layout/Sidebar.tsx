@@ -88,7 +88,7 @@ export function Sidebar({ open, onClose }: Props) {
       >
         <div className="flex items-center gap-2.5 px-5 h-16 border-b border-border">
           <div className="w-9 h-9 rounded-lg bg-bg border border-border flex items-center justify-center">
-            <PackageSearch className="w-5 h-5 text-primary" />
+            <img src="../public/image/logo.png" alt="SariStock Logo" />
           </div>
           <div>
             <div className="text-sm font-semibold text-text-main">SariStock</div>
